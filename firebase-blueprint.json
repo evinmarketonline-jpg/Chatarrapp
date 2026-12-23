@@ -1,0 +1,169 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Perfil privado del usuario autenticado en ChatarraApp",
+      "type": "object",
+      "properties": {
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "role": { "type": "string", "enum": ["admin", "operador"] },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["displayName", "email", "role", "ownerId", "createdAt", "updatedAt"]
+    },
+    "BusinessSettings": {
+      "title": "BusinessSettings",
+      "description": "Configuración del patio de reciclaje y tasa de cambio del día",
+      "type": "object",
+      "properties": {
+        "businessName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "rif": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "exchangeRateBsPerUsd": { "type": "number" },
+        "cashOpeningUsd": { "type": "number" },
+        "cashOpeningBs": { "type": "number" },
+        "nextReceiptNumber": { "type": "number" },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessName", "exchangeRateBsPerUsd", "cashOpeningUsd", "cashOpeningBs", "nextReceiptNumber", "ownerId", "updatedAt"]
+    },
+    "Material": {
+      "title": "Material",
+      "description": "Material reciclable del catálogo con precios de compra/venta e inventario",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "category": { "type": "string", "enum": ["No ferroso", "Ferroso", "Baterías", "Plástico", "Cartón", "Otro"] },
+        "buyPriceUsd": { "type": "number" },
+        "sellPriceUsd": { "type": "number" },
+        "stockKg": { "type": "number" },
+        "avgCostUsd": { "type": "number" },
+        "active": { "type": "boolean" },
+        "imageKey": { "type": "string", "maxLength": 40 },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "category", "buyPriceUsd", "sellPriceUsd", "stockKg", "avgCostUsd", "active", "ownerId", "createdAt", "updatedAt"]
+    },
+    "Contact": {
+      "title": "Contact",
+      "description": "Proveedor, reciclador o comprador/fundidora",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "type": { "type": "string", "enum": ["proveedor", "cliente", "ambos"] },
+        "documentId": { "type": "string", "maxLength": 40 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 200 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "type", "ownerId", "createdAt", "updatedAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Cabecera de boleta de compra en báscula o venta/despacho",
+      "type": "object",
+      "properties": {
+        "receiptNumber": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "type": { "type": "string", "enum": ["compra", "venta"] },
+        "status": { "type": "string", "enum": ["completada", "anulada"] },
+        "contactId": { "type": "string", "maxLength": 128 },
+        "contactName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "contactDocument": { "type": "string", "maxLength": 40 },
+        "contactPhone": { "type": "string", "maxLength": 40 },
+        "exchangeRate": { "type": "number" },
+        "totalNetKg": { "type": "number" },
+        "totalUsd": { "type": "number" },
+        "totalBs": { "type": "number" },
+        "totalCostUsd": { "type": "number" },
+        "profitUsd": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["efectivo_usd", "efectivo_bs", "pago_movil", "transferencia", "mixto"] },
+        "notes": { "type": "string", "maxLength": 300 },
+        "itemCount": { "type": "number" },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["receiptNumber", "type", "status", "contactName", "exchangeRate", "totalNetKg", "totalUsd", "totalBs", "totalCostUsd", "profitUsd", "paymentMethod", "itemCount", "ownerId", "createdAt", "updatedAt"]
+    },
+    "TransactionItem": {
+      "title": "TransactionItem",
+      "description": "Renglón de detalle de pesaje dentro de una boleta de compra o venta",
+      "type": "object",
+      "properties": {
+        "transactionId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "materialId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "materialName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "category": { "type": "string", "maxLength": 40 },
+        "grossKg": { "type": "number" },
+        "tareKg": { "type": "number" },
+        "netKg": { "type": "number" },
+        "unitPriceUsd": { "type": "number" },
+        "unitPriceBs": { "type": "number" },
+        "unitCostUsd": { "type": "number" },
+        "subtotalUsd": { "type": "number" },
+        "subtotalBs": { "type": "number" },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["transactionId", "materialId", "materialName", "grossKg", "tareKg", "netKg", "unitPriceUsd", "unitPriceBs", "unitCostUsd", "subtotalUsd", "subtotalBs", "ownerId", "createdAt"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Gasto operativo diario o reposición de caja chica",
+      "type": "object",
+      "properties": {
+        "category": { "type": "string", "enum": ["Transporte", "Combustible", "Sacos / Embalaje", "Mantenimiento", "Adelanto personal", "Caja chica", "Servicios", "Otro"] },
+        "description": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "flowType": { "type": "string", "enum": ["gasto", "ingreso_caja"] },
+        "currencyPaid": { "type": "string", "enum": ["USD", "BS"] },
+        "amountUsd": { "type": "number" },
+        "amountBs": { "type": "number" },
+        "exchangeRate": { "type": "number" },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["category", "description", "flowType", "currencyPaid", "amountUsd", "amountBs", "exchangeRate", "ownerId", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Perfil privado del usuario y rol"
+    },
+    "/settings/{userId}": {
+      "schema": { "$ref": "#/entities/BusinessSettings" },
+      "description": "Configuración comercial y tasa de cambio del día por patio"
+    },
+    "/materials/{materialId}": {
+      "schema": { "$ref": "#/entities/Material" },
+      "description": "Catálogo de materiales, precios USD/kg y stock actual en kg"
+    },
+    "/contacts/{contactId}": {
+      "schema": { "$ref": "#/entities/Contact" },
+      "description": "Proveedores, recicladores y compradores mayoristas"
+    },
+    "/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "Boletas de compra en báscula y despachos de venta"
+    },
+    "/transactions/{transactionId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/TransactionItem" },
+      "description": "Detalle de pesajes por material dentro de cada boleta"
+    },
+    "/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Gastos operativos diarios y movimientos de caja chica"
+    }
+  }
+}

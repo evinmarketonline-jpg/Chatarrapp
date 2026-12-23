@@ -1,0 +1,6 @@
+{
+  "name": "ChatarraApp",
+  "description": "Sistema integral PWA para compra en báscula, venta, inventario en tiempo real, recibos digitales y control de caja de materiales reciclables y chatarra en USD y Bolívares.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

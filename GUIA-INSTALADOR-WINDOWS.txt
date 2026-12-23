@@ -1,0 +1,201 @@
+====================================================================
+  GUIA PASO A PASO: INSTALADOR LOCAL DE CHATARRAAPP PARA WINDOWS
+  Compatible con Windows 7, 8, 8.1, 10 y 11 (32 y 64 bits)
+  Optimizado para PC de bajos recursos (2 GB - 4 GB de RAM)
+====================================================================
+
+IMPORTANTE ANTES DE EMPEZAR
+----------------------------
+Esta app ya esta configurada para trabajar 100% en modo LOCAL en
+el equipo donde se instale (no requiere internet ni cuenta Google).
+Ademas, el proyecto ya incluye listos los archivos para generar el
+instalador .exe:
+
+  - electron/main.cjs                  (Motor optimizado de bajo consumo)
+  - electron-builder.json              (Configuracion del instalador NSIS)
+  - construir-instalador-windows.bat   (Script automatico de 1 clic)
+
+Los ejecutables .exe de Windows NO pueden compilarse dentro de un
+servidor en la nube Linux; se generan en tu PC con Windows siguiendo
+estos sencillos pasos (una sola vez). Luego el archivo .exe creado
+se puede copiar en un pendrive e instalar en cualquier PC con
+Windows 7, 8, 8.1, 10 o 11 sin necesidad de instalar Node.js alli.
+
+
+====================================================================
+PASO 1: PREPARAR EL EQUIPO DONDE VAS A COMPILAR EL .EXE
+====================================================================
+1. Recomendado: usa una PC con Windows 10 u 11 para GENERAR el .exe
+   (el instalador generado en ella igualmente funcionara en
+   Windows 7, 8, 8.1, 10 y 11).
+   Nota: Si compilas directamente en Windows 7 u 8, instala Node.js
+   version 18 LTS (no 20+). En Windows 10/11 usa Node.js 20 LTS.
+2. Descarga Node.js desde:
+     https://nodejs.org
+   Ejecuta el instalador dejando todas las opciones por defecto.
+3. Descarga o extrae la carpeta completa del proyecto ChatarraApp en
+   una ruta corta sin espacios raros, por ejemplo:
+     C:\ChatarraApp
+4. Verifica en Inicio -> escribir "cmd" -> Enter:
+     node -v
+     npm -v
+   Si ambos muestran un numero de version, ya esta listo.
+
+
+====================================================================
+PASO 2: GENERAR EL INSTALADOR .EXE (METODO RAPIDO DE 1 CLIC)
+====================================================================
+1. Abre la carpeta C:\ChatarraApp.
+2. Haz doble clic en el archivo:
+     construir-instalador-windows.bat
+3. Cuando te pregunte que version deseas generar:
+   - Escribe 1 (Enter) -> Version UNIVERSAL para Windows 7, 8, 8.1,
+     10 y 11 (genera instaladores de 64 bits x64 y 32 bits ia32).
+     Usa Electron 22.3.27, que es la ultima rama con soporte
+     oficial para Windows 7 y 8.
+   - Escribe 2 (Enter) -> Version MODERNA solo para Windows 10 y 11
+     (64 bits). Usa el Electron mas reciente con mejor soporte de
+     colores modernos (Tailwind v4).
+4. Espera entre 3 y 8 minutos la primera vez mientras descarga
+   Electron y empaqueta la aplicacion.
+5. Al terminar se abrira automaticamente la carpeta:
+     C:\ChatarraApp\release\
+   Alli encontraras:
+     - ChatarraApp-Setup-0.0.0-x64.exe   (PC de 64 bits)
+     - ChatarraApp-Setup-0.0.0-ia32.exe  (PC de 32 bits, opcion 1)
+
+
+====================================================================
+PASO 3: METODO MANUAL (SI PREFIERES USAR LA TERMINAL CMD/POWERSHELL)
+====================================================================
+Abre PowerShell o CMD dentro de C:\ChatarraApp y ejecuta en orden:
+
+  1) Instalar dependencias del proyecto:
+       npm install
+
+  2) Instalar Electron (elige SOLO una linea):
+     - Para Windows 7, 8, 8.1, 10 y 11:
+       npm install --no-save electron@22.3.27 electron-builder@24.13.3
+     - Solo para Windows 10 y 11:
+       npm install --no-save electron electron-builder
+
+  3) Compilar la aplicacion:
+       npm run build
+
+  4) Crear el instalador .exe:
+     - Para Windows 7, 8, 8.1, 10 y 11 (32 y 64 bits):
+       npx electron-builder --config electron-builder.json --win nsis --x64 --ia32
+     - Solo para Windows 10 y 11 (64 bits):
+       npx electron-builder --config electron-builder.json --win nsis --x64
+
+
+====================================================================
+PASO 4: INSTALAR CHATARRAAPP EN LA PC DEL PATIO (CUALQUIER WINDOWS)
+====================================================================
+1. Copia el archivo .exe desde la carpeta "release\" a un pendrive.
+   - Si no sabes si la PC es de 32 o 64 bits: clic derecho en
+     "Equipo" / "Este equipo" -> Propiedades -> Tipo de sistema.
+2. En la PC destino, haz doble clic en el instalador .exe.
+3. Si Windows muestra el aviso "Windows protegio su PC"
+   (SmartScreen, normal en apps sin firma comercial):
+     Pulsa "Mas informacion" -> "Ejecutar de todas formas".
+4. Sigue el asistente: puedes elegir carpeta y dejara accesos
+   directos en el Escritorio y en el Menu Inicio.
+5. Al abrir ChatarraApp:
+   - Arranca directo sin internet y sin cuenta Google.
+   - Perfil Administrador inicial:
+       Nombre: Admin
+       Clave : 1974
+   - Los 12 perfiles de usuario pueden crear su propio nombre y
+     clave al hacer clic en un cupo disponible (o desde Admin ->
+     Panel Administrativo -> Perfiles y accesos).
+
+
+====================================================================
+OPTIMIZACIONES INCLUIDAS PARA PC DE BAJOS RECURSOS
+====================================================================
+El archivo electron/main.cjs ya aplica estas mejoras automaticas:
+  - Aceleracion por hardware desactivada (evita pantallas negras,
+    parpadeos y alto consumo de memoria en graficas antiguas Win 7/8).
+  - Limite de procesos del renderizador (maximo 2 procesos).
+  - Tope de memoria JavaScript (256 MB) para equipos con 2-4 GB RAM.
+  - Bloqueo de instancia unica (no permite abrir copias duplicadas
+    por accidente).
+  - Sin consultas a la nube ni procesos en segundo plano.
+  - Suspension automatica cuando la ventana esta minimizada.
+  - Compresion maxima del instalador NSIS.
+
+
+====================================================================
+DONDE SE GUARDAN LOS DATOS Y COMO HACER RESPALDOS
+====================================================================
+- Todos los datos (materiales, precios, clientes, proveedores,
+  boletas, gastos, cierres diarios, logo, datos de la empresa,
+  ancho termico y perfiles/claves) se guardan en el perfil local
+  de Windows:
+    %APPDATA%\ChatarraApp
+- Cuando reinstalas o actualizas la app, el instalador NO borra
+  los datos ("deleteAppDataOnUninstall": false).
+- IMPORTANTE: Se recomienda hacer respaldos periodicos desde:
+    Admin -> Panel Administrativo -> Datos de la empresa y logo
+    -> "Exportar respaldo" (genera un archivo .json)
+  Guarda ese archivo .json en un pendrive o carpeta externa. Para
+  recuperar datos en otro equipo, pulsa "Restaurar archivo".
+  Nota: Los perfiles/claves de acceso se configuran por equipo;
+  tras restaurar un respaldo en una PC nueva, entra con Admin (1974).
+
+
+====================================================================
+CONFIGURAR LA TICKERA TERMICA (80 mm y 110 mm)
+====================================================================
+1. Instala primero el controlador (driver) oficial de tu impresora
+   termica en Windows y fijala como impresora predeterminada.
+2. En Propiedades de la impresora -> Preferencias de impresion:
+   selecciona el ancho de papel correcto (80 mm o 110 mm) y
+   margenes en 0 mm si el driver lo permite.
+3. Dentro de ChatarraApp, al abrir cualquier Recibo Digital o
+   Ticket de Cierre Diario (Z / X), selecciona "80 mm" o "110 mm"
+   y pulsa "Imprimir". La app recuerda tu preferencia localmente.
+4. En el dialogo de impresion de Windows:
+   - Destino: tu tickera termica
+   - Margenes: Ninguno (None)
+   - Escala: 100% / Predeterminado
+   - Desactiva "Encabezados y pies de pagina"
+
+
+====================================================================
+SOLUCION DE PROBLEMAS FRECUENTES
+====================================================================
+- "Windows 7 muestra aviso de falta de actualizacion o colores raros":
+  Asegurate de haber elegido la Opcion 1 (Electron 22.3.27) y tener
+  instalado Windows 7 SP1 con las actualizaciones criticas KB2533623
+  y KB3063858 (necesarias para programas modernos en Win 7).
+  Si algun degradado o color luce diferente en Electron 22 (Chromium
+  108), la funcionalidad (bascula, precios, recibos, cierre diario e
+  impresion termica) funciona sin problemas; en Windows 10/11 usa
+  la Opcion 2 para la maxima fidelidad visual.
+
+- "No se pudo conectar / pagina en blanco":
+  Cierra completamente ChatarraApp desde el Administrador de tareas
+  y vuelve a abrirla. La app usa el puerto interno 127.0.0.1:4173
+  (si esta ocupado, busca automaticamente un puerto libre).
+
+- "Se borro el espacio o cambie de puerto":
+  No cambies el puerto manualmente; si en alguna PC otro programa
+  usa el 4173, cierralo antes de abrir ChatarraApp para conservar
+  siempre el mismo almacenamiento localStorage.
+
+- "El antivirus bloquea el .exe":
+  Es habitual en ejecutables propios sin certificado pago. Anade
+  la carpeta de instalacion y release\ a las exclusiones de tu
+  antivirus si es necesario.
+
+- "Error en npm install / electron-builder":
+  Ejecuta la terminal como Administrador, verifica tu conexion a
+  internet y asegurate de no tener la ruta dentro de OneDrive.
+
+- Alternativa ultra rapida en Windows 10/11 sin compilar .exe:
+  Si solo necesitas instalarla en Windows 10/11 con red local o
+  web, abre la app en Edge/Chrome y pulsa el icono "Instalar
+  ChatarraApp" en la barra de direcciones (modo PWA de escritorio).
+====================================================================

@@ -1,0 +1,310 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isVerified() && request.auth.token.email == 'evinmarketonline@gmail.com';
+    }
+
+    function isOwnerUid(uid) {
+      return isVerified() && request.auth.uid == uid;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    // Entity validation blueprints
+    function isValidUser(data, uid) {
+      return data.keys().hasAll(['displayName', 'email', 'role', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['displayName', 'email', 'role', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.role in ['admin', 'operador']
+        && data.ownerId is string && data.ownerId == uid && isValidId(data.ownerId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSettings(data, uid) {
+      return data.keys().hasAll(['businessName', 'exchangeRateBsPerUsd', 'cashOpeningUsd', 'cashOpeningBs', 'nextReceiptNumber', 'ownerId', 'updatedAt'])
+        && data.keys().hasOnly(['businessName', 'rif', 'address', 'phone', 'exchangeRateBsPerUsd', 'cashOpeningUsd', 'cashOpeningBs', 'nextReceiptNumber', 'ownerId', 'updatedAt'])
+        && data.businessName is string && data.businessName.size() >= 1 && data.businessName.size() <= 120
+        && isOptionalString(data, 'rif', 40)
+        && isOptionalString(data, 'address', 200)
+        && isOptionalString(data, 'phone', 40)
+        && data.exchangeRateBsPerUsd is number && data.exchangeRateBsPerUsd > 0 && data.exchangeRateBsPerUsd <= 1000000
+        && data.cashOpeningUsd is number && data.cashOpeningUsd >= 0 && data.cashOpeningUsd <= 10000000
+        && data.cashOpeningBs is number && data.cashOpeningBs >= 0 && data.cashOpeningBs <= 1000000000
+        && data.nextReceiptNumber is number && data.nextReceiptNumber >= 1 && data.nextReceiptNumber <= 9999999
+        && data.ownerId is string && data.ownerId == uid && isValidId(data.ownerId)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMaterial(data) {
+      return data.keys().hasAll(['name', 'category', 'buyPriceUsd', 'sellPriceUsd', 'stockKg', 'avgCostUsd', 'active', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'category', 'buyPriceUsd', 'sellPriceUsd', 'stockKg', 'avgCostUsd', 'active', 'imageKey', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.category in ['No ferroso', 'Ferroso', 'Baterías', 'Plástico', 'Cartón', 'Otro']
+        && data.buyPriceUsd is number && data.buyPriceUsd >= 0 && data.buyPriceUsd <= 100000
+        && data.sellPriceUsd is number && data.sellPriceUsd >= 0 && data.sellPriceUsd <= 100000
+        && data.stockKg is number && data.stockKg >= 0 && data.stockKg <= 100000000
+        && data.avgCostUsd is number && data.avgCostUsd >= 0 && data.avgCostUsd <= 100000
+        && data.active is bool
+        && isOptionalString(data, 'imageKey', 40)
+        && data.ownerId is string && data.ownerId == request.auth.uid && isValidId(data.ownerId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidContact(data) {
+      return data.keys().hasAll(['name', 'type', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'type', 'documentId', 'phone', 'address', 'notes', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.type in ['proveedor', 'cliente', 'ambos']
+        && isOptionalString(data, 'documentId', 40)
+        && isOptionalString(data, 'phone', 40)
+        && isOptionalString(data, 'address', 200)
+        && isOptionalString(data, 'notes', 300)
+        && data.ownerId is string && data.ownerId == request.auth.uid && isValidId(data.ownerId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll(['receiptNumber', 'type', 'status', 'contactName', 'exchangeRate', 'totalNetKg', 'totalUsd', 'totalBs', 'totalCostUsd', 'profitUsd', 'paymentMethod', 'itemCount', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['receiptNumber', 'type', 'status', 'contactId', 'contactName', 'contactDocument', 'contactPhone', 'exchangeRate', 'totalNetKg', 'totalUsd', 'totalBs', 'totalCostUsd', 'profitUsd', 'paymentMethod', 'notes', 'itemCount', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.receiptNumber is string && data.receiptNumber.size() >= 1 && data.receiptNumber.size() <= 40
+        && data.type in ['compra', 'venta']
+        && data.status in ['completada', 'anulada']
+        && isOptionalString(data, 'contactId', 128)
+        && data.contactName is string && data.contactName.size() >= 1 && data.contactName.size() <= 120
+        && isOptionalString(data, 'contactDocument', 40)
+        && isOptionalString(data, 'contactPhone', 40)
+        && data.exchangeRate is number && data.exchangeRate > 0 && data.exchangeRate <= 1000000
+        && data.totalNetKg is number && data.totalNetKg > 0 && data.totalNetKg <= 10000000
+        && data.totalUsd is number && data.totalUsd >= 0 && data.totalUsd <= 100000000
+        && data.totalBs is number && data.totalBs >= 0 && data.totalBs <= 100000000000
+        && data.totalCostUsd is number && data.totalCostUsd >= 0 && data.totalCostUsd <= 100000000
+        && data.profitUsd is number && data.profitUsd >= -100000000 && data.profitUsd <= 100000000
+        && data.paymentMethod in ['efectivo_usd', 'efectivo_bs', 'pago_movil', 'transferencia', 'mixto']
+        && isOptionalString(data, 'notes', 300)
+        && data.itemCount is number && data.itemCount >= 1 && data.itemCount <= 100
+        && data.ownerId is string && data.ownerId == request.auth.uid && isValidId(data.ownerId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransactionItem(data, txId) {
+      return data.keys().hasAll(['transactionId', 'materialId', 'materialName', 'grossKg', 'tareKg', 'netKg', 'unitPriceUsd', 'unitPriceBs', 'unitCostUsd', 'subtotalUsd', 'subtotalBs', 'ownerId', 'createdAt'])
+        && data.keys().hasOnly(['transactionId', 'materialId', 'materialName', 'category', 'grossKg', 'tareKg', 'netKg', 'unitPriceUsd', 'unitPriceBs', 'unitCostUsd', 'subtotalUsd', 'subtotalBs', 'ownerId', 'createdAt'])
+        && data.transactionId == txId && isValidId(data.transactionId)
+        && data.materialId is string && isValidId(data.materialId)
+        && data.materialName is string && data.materialName.size() >= 1 && data.materialName.size() <= 80
+        && isOptionalString(data, 'category', 40)
+        && data.grossKg is number && data.grossKg > 0 && data.grossKg <= 10000000
+        && data.tareKg is number && data.tareKg >= 0 && data.tareKg <= data.grossKg
+        && data.netKg is number && data.netKg > 0 && data.netKg <= data.grossKg
+        && data.unitPriceUsd is number && data.unitPriceUsd >= 0 && data.unitPriceUsd <= 100000
+        && data.unitPriceBs is number && data.unitPriceBs >= 0 && data.unitPriceBs <= 100000000
+        && data.unitCostUsd is number && data.unitCostUsd >= 0 && data.unitCostUsd <= 100000
+        && data.subtotalUsd is number && data.subtotalUsd >= 0 && data.subtotalUsd <= 100000000
+        && data.subtotalBs is number && data.subtotalBs >= 0 && data.subtotalBs <= 100000000000
+        && data.ownerId is string && data.ownerId == request.auth.uid && isValidId(data.ownerId)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidExpense(data) {
+      return data.keys().hasAll(['category', 'description', 'flowType', 'currencyPaid', 'amountUsd', 'amountBs', 'exchangeRate', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['category', 'description', 'flowType', 'currencyPaid', 'amountUsd', 'amountBs', 'exchangeRate', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.category in ['Transporte', 'Combustible', 'Sacos / Embalaje', 'Mantenimiento', 'Adelanto personal', 'Caja chica', 'Servicios', 'Otro']
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 200
+        && data.flowType in ['gasto', 'ingreso_caja']
+        && data.currencyPaid in ['USD', 'BS']
+        && data.amountUsd is number && data.amountUsd >= 0 && data.amountUsd <= 10000000
+        && data.amountBs is number && data.amountBs >= 0 && data.amountBs <= 10000000000
+        && data.exchangeRate is number && data.exchangeRate > 0 && data.exchangeRate <= 1000000
+        && data.ownerId is string && data.ownerId == request.auth.uid && isValidId(data.ownerId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Users (PII isolated)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwnerUid(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isOwnerUid(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().role == 'operador' || isAdmin());
+      allow update: if isValidId(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().createdAt == existing().createdAt
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && (
+          (isOwnerUid(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']))
+          || (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    // Business Settings & Daily Exchange Rate
+    match /settings/{userId} {
+      allow get: if isValidId(userId) && (isOwnerUid(userId) || isAdmin());
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwnerUid(userId)
+        && isValidSettings(incoming(), userId)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidSettings(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && (isOwnerUid(userId) || isAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'businessName', 'rif', 'address', 'phone', 'exchangeRateBsPerUsd', 'cashOpeningUsd', 'cashOpeningBs', 'nextReceiptNumber', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Materials Catalog & Stock
+    match /materials/{materialId} {
+      allow get: if isValidId(materialId) && isVerified() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerified() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(materialId)
+        && isVerified()
+        && isValidMaterial(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(materialId)
+        && isVerified()
+        && isValidMaterial(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'buyPriceUsd', 'sellPriceUsd', 'active', 'imageKey', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['stockKg', 'avgCostUsd', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'buyPriceUsd', 'sellPriceUsd', 'stockKg', 'avgCostUsd', 'active', 'imageKey', 'updatedAt'])
+        );
+      allow delete: if isValidId(materialId) && isVerified() && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // Contacts (Suppliers & Buyers - PII protected)
+    match /contacts/{contactId} {
+      allow get: if isValidId(contactId) && isVerified() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerified() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(contactId)
+        && isVerified()
+        && isValidContact(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(contactId)
+        && isVerified()
+        && isValidContact(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'type', 'documentId', 'phone', 'address', 'notes', 'updatedAt']);
+      allow delete: if isValidId(contactId) && isVerified() && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // Transactions (Boletas de Compra y Venta)
+    match /transactions/{transactionId} {
+      allow get: if isValidId(transactionId) && isVerified() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerified() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(transactionId)
+        && isVerified()
+        && isValidTransaction(incoming())
+        && incoming().status == 'completada'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(transactionId)
+        && isVerified()
+        && isValidTransaction(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && existing().status == 'completada'
+        && incoming().status == 'anulada'
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt']);
+      allow delete: if false;
+
+      // Transaction Line Items (Detalle_Transacciones)
+      match /items/{itemId} {
+        allow get: if isValidId(transactionId)
+          && isValidId(itemId)
+          && isVerified()
+          && (
+            (existing().ownerId == request.auth.uid
+              && get(/databases/$(database)/documents/transactions/$(transactionId)).data.ownerId == request.auth.uid)
+            || isAdmin()
+          );
+        allow list: if isVerified() && (
+          (resource.data.ownerId == request.auth.uid
+            && get(/databases/$(database)/documents/transactions/$(transactionId)).data.ownerId == request.auth.uid)
+          || isAdmin()
+        );
+        allow create: if isValidId(transactionId)
+          && isValidId(itemId)
+          && isVerified()
+          && isValidTransactionItem(incoming(), transactionId)
+          && incoming().createdAt == request.time
+          && getAfter(/databases/$(database)/documents/transactions/$(transactionId)).data.ownerId == request.auth.uid;
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+
+    // Operating Expenses & Petty Cash
+    match /expenses/{expenseId} {
+      allow get: if isValidId(expenseId) && isVerified() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerified() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(expenseId)
+        && isVerified()
+        && isValidExpense(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(expenseId)
+        && isVerified()
+        && isValidExpense(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['category', 'description', 'flowType', 'currencyPaid', 'amountUsd', 'amountBs', 'exchangeRate', 'updatedAt']);
+      allow delete: if isValidId(expenseId) && isVerified() && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+  }
+}
