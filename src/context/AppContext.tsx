@@ -174,7 +174,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return;
       }
       await updateBusinessSettings(LOCAL_OWNER_ID, patch, settings);
-      showToast('Configuración guardada localmente.');
+      const isRateOnly =
+        patch.exchangeRateBsPerUsd !== undefined &&
+        Object.keys(patch).length === 1;
+      showToast(
+        isRateOnly
+          ? `Precio del dólar guardado: Bs ${Number(patch.exchangeRateBsPerUsd).toFixed(2)} / $`
+          : 'Configuración guardada localmente.'
+      );
     },
     [settings, activeAccessProfile, showToast]
   );

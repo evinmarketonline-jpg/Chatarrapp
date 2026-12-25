@@ -1,5 +1,4 @@
 import React from 'react';
-import { Scale } from 'lucide-react';
 import { SIGNIN_HERO_IMAGE } from '../lib/format';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -17,9 +16,11 @@ export const SignInView: React.FC<{ onSignIn: () => void }> = ({ onSignIn }) => 
         <div className="absolute inset-0 bg-gradient-to-t from-[#0F172A] via-[#0F172A]/45 to-transparent lg:bg-gradient-to-r lg:from-[#0F172A]/20 lg:via-[#0F172A]/45 lg:to-[#0F172A]" />
         <div className="relative h-full flex flex-col justify-end p-6 sm:p-10 lg:p-14 max-w-2xl">
           <div className="flex items-center gap-2.5 mb-4">
-            <div className="w-10 h-10 rounded-lg bg-[#C2410C] flex items-center justify-center shrink-0">
-              <Scale className="w-5 h-5 text-white" />
-            </div>
+            <img
+              src="/assets/aistudio/image_4743df02_d073585a.jpg"
+              alt="ChatarraApp"
+              className="w-12 h-12 rounded-xl object-cover bg-[#111723] border border-slate-700 shrink-0"
+            />
             <span className="font-display text-3xl font-bold tracking-tight">ChatarraApp</span>
           </div>
           <h1

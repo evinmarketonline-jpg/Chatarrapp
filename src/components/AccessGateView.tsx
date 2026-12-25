@@ -1,10 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import {
   Delete,
+  DollarSign,
   Eye,
   EyeOff,
+  Info,
   Lock,
   LogOut,
+  Pencil,
+  Power,
   Scale,
   ShieldCheck,
   User,
@@ -17,11 +21,18 @@ import {
   MIN_PASSCODE_LENGTH,
   type AccessProfileRecord,
 } from '../lib/accessProfiles';
+import { AboutSystemContent } from './AboutSystemView';
+import { formatDateTime } from '../lib/format';
+import type { DateLike } from '../types/models';
 
 interface AccessGateViewProps {
   businessName: string;
   companyLogo: string | null;
   profiles: AccessProfileRecord[];
+  exchangeRate: number;
+  exchangeRateUpdatedAt?: DateLike;
+  onUpdateExchangeRate: (rate: number) => Promise<void>;
+  onRequestExit: () => void;
   onUnlock: (profileId: string, passcode: string) => Promise<{ ok: boolean; error?: string }>;
   onSetupOperator: (
     profileId: string,
@@ -38,6 +49,10 @@ export const AccessGateView: React.FC<AccessGateViewProps> = ({
   businessName,
   companyLogo,
   profiles,
+  exchangeRate,
+  exchangeRateUpdatedAt,
+  onUpdateExchangeRate,
+  onRequestExit,
   onUnlock,
   onSetupOperator,
   onGoogleSignOut,
@@ -45,6 +60,13 @@ export const AccessGateView: React.FC<AccessGateViewProps> = ({
   const [selected, setSelected] = useState<AccessProfileRecord | null>(null);
   const [passcode, setPasscode] = useState('');
   const [showPasscode, setShowPasscode] = useState(false);
+
+  // Dollar rate quick-adjust modal state on initial screen
+  const [rateModalOpen, setRateModalOpen] = useState(false);
+  const [rateDraft, setRateDraft] = useState('');
+  const [rateError, setRateError] = useState('');
+  const [savingRate, setSavingRate] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
 
   // First-time setup fields for unconfigured operator slot
   const [setupName, setSetupName] = useState('');
@@ -100,6 +122,32 @@ export const AccessGateView: React.FC<AccessGateViewProps> = ({
     setSetupPasscode('');
     setSetupConfirm('');
     setError('');
+  };
+
+  const openRateModal = () => {
+    setRateDraft(String(exchangeRate));
+    setRateError('');
+    setRateModalOpen(true);
+  };
+
+  const handleSaveRate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const normalized = rateDraft.trim().replace(',', '.');
+    const parsed = parseFloat(normalized);
+    if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 1000000) {
+      setRateError('Ingresa un valor válido mayor a 0.');
+      return;
+    }
+    setSavingRate(true);
+    setRateError('');
+    try {
+      await onUpdateExchangeRate(parsed);
+      setRateModalOpen(false);
+    } catch {
+      setRateError('No se pudo guardar el precio del dólar.');
+    } finally {
+      setSavingRate(false);
+    }
   };
 
   const handleDigitTap = (digit: string) => {
@@ -176,17 +224,13 @@ export const AccessGateView: React.FC<AccessGateViewProps> = ({
       {/* Header */}
       <header className="px-4 sm:px-8 py-5 border-b border-slate-800 flex items-center justify-between gap-4">
         <div className="flex items-center gap-3 min-w-0">
-          {companyLogo ? (
-            <img
-              src={companyLogo}
-              alt={businessName}
-              className="w-10 h-10 rounded-lg object-contain bg-white p-0.5 shrink-0"
-            />
-          ) : (
-            <div className="w-10 h-10 rounded-lg bg-[#C2410C] flex items-center justify-center shrink-0">
-              <Scale className="w-5 h-5 text-white" />
-            </div>
-          )}
+          <img
+            src={companyLogo || '/assets/aistudio/image_4743df02_d073585a.jpg'}
+            alt={businessName}
+            className={`w-12 h-12 rounded-xl shrink-0 ${
+              companyLogo ? 'object-contain bg-white p-0.5' : 'object-cover bg-[#111723] border border-slate-700'
+            }`}
+          />
           <div className="min-w-0">
             <div className="font-display text-2xl sm:text-3xl font-bold tracking-tight truncate leading-none">
               {businessName}
@@ -195,20 +239,31 @@ export const AccessGateView: React.FC<AccessGateViewProps> = ({
           </div>
         </div>
 
-        {onGoogleSignOut ? (
+        <div className="flex items-center gap-2 shrink-0">
+          {onGoogleSignOut ? (
+            <button
+              type="button"
+              onClick={onGoogleSignOut}
+              className="min-h-[40px] inline-flex items-center gap-2 rounded-lg border border-slate-700 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800 transition-colors"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Cerrar sesión</span>
+            </button>
+          ) : (
+            <span className="hidden sm:inline text-xs font-medium text-emerald-400 mr-1">
+              Modo local
+            </span>
+          )}
           <button
             type="button"
-            onClick={onGoogleSignOut}
-            className="min-h-[40px] inline-flex items-center gap-2 rounded-lg border border-slate-700 px-3.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 transition-colors shrink-0"
+            onClick={onRequestExit}
+            className="min-h-[40px] inline-flex items-center gap-1.5 rounded-lg border border-red-500/40 bg-red-600/15 hover:bg-red-600 px-3.5 text-xs font-bold text-red-200 hover:text-white transition-colors"
+            title="Salir y cerrar la aplicación"
           >
-            <LogOut className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Cerrar sesión</span>
+            <Power className="w-3.5 h-3.5" />
+            <span>Salir</span>
           </button>
-        ) : (
-          <span className="text-xs font-medium text-emerald-400 shrink-0">
-            Modo local
-          </span>
-        )}
+        </div>
       </header>
 
       {/* Main Content */}
@@ -220,6 +275,38 @@ export const AccessGateView: React.FC<AccessGateViewProps> = ({
           <p className="mt-2 text-sm text-slate-300">
             Selecciona tu perfil para comenzar. Los perfiles de usuario no tienen acceso a los datos de la empresa ni al logo.
           </p>
+        </div>
+
+        {/* Fixed Dollar Rate Control on Initial Screen */}
+        <div className="max-w-md mx-auto">
+          <div className="rounded-2xl bg-slate-800/90 border border-slate-700 p-4 flex items-center justify-between gap-3 shadow-md">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-emerald-600/20 border border-emerald-500/30 flex items-center justify-center shrink-0">
+                <DollarSign className="w-5 h-5 text-emerald-400" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide">
+                  Precio del dólar (fijo)
+                </div>
+                <div className="font-mono tabular-nums text-xl font-bold text-white leading-tight truncate">
+                  Bs {exchangeRate.toFixed(2)} / $
+                </div>
+                <div className="text-[11px] text-slate-400 truncate mt-0.5">
+                  {exchangeRateUpdatedAt
+                    ? `Ajustado: ${formatDateTime(exchangeRateUpdatedAt)}`
+                    : 'Se mantiene hasta un nuevo ajuste'}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={openRateModal}
+              className="min-h-[42px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white inline-flex items-center gap-1.5 shrink-0 transition-colors"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+              <span>Ajustar</span>
+            </button>
+          </div>
         </div>
 
         {/* Admin Card */}
@@ -318,6 +405,17 @@ export const AccessGateView: React.FC<AccessGateViewProps> = ({
             })}
           </div>
         </section>
+
+        <div className="pt-2 flex justify-center">
+          <button
+            type="button"
+            onClick={() => setAboutOpen(true)}
+            className="min-h-[40px] inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/70 hover:bg-slate-800 px-4 text-xs font-semibold text-slate-200 transition-colors"
+          >
+            <Info className="w-4 h-4 text-[#F97316]" />
+            <span>Acerca del Sistema</span>
+          </button>
+        </div>
       </main>
 
       {/* Unlock / Setup Modal */}
@@ -523,6 +621,118 @@ export const AccessGateView: React.FC<AccessGateViewProps> = ({
                 </button>
               </form>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Dollar Rate Adjustment Modal */}
+      {rateModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSaveRate}
+            className="w-full max-w-xs bg-white text-slate-900 rounded-2xl border border-slate-200 shadow-2xl overflow-hidden"
+          >
+            <div className="px-5 py-4 bg-[#0F172A] text-white flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <DollarSign className="w-5 h-5 text-emerald-400" />
+                <h3 className="font-display text-2xl font-bold leading-none">
+                  Ajustar dólar
+                </h3>
+              </div>
+              <button
+                type="button"
+                aria-label="Cerrar"
+                onClick={() => setRateModalOpen(false)}
+                className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg hover:bg-slate-800"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Este valor quedará guardado en este equipo y se mantendrá para todas las operaciones hasta que realices un nuevo ajuste.
+              </p>
+
+              <label className="block">
+                <span className="text-xs font-semibold text-slate-700">
+                  Bolívares por 1 USD (Bs / $)
+                </span>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  required
+                  autoFocus
+                  value={rateDraft}
+                  onChange={(e) => {
+                    setRateError('');
+                    setRateDraft(e.target.value);
+                  }}
+                  placeholder="Ej: 90.00"
+                  className="mt-1 w-full min-h-[52px] rounded-xl border border-slate-300 px-3 font-mono tabular-nums text-2xl font-bold text-slate-900 text-center focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                />
+              </label>
+
+              {rateError && (
+                <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs font-semibold text-red-700 text-center">
+                  {rateError}
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setRateModalOpen(false)}
+                  className="min-h-[46px] rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingRate}
+                  className="min-h-[46px] rounded-xl bg-emerald-600 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+                >
+                  {savingRate ? 'Guardando...' : 'Guardar tasa'}
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* About System Modal */}
+      {aboutOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="about-modal-title"
+        >
+          <div className="w-full max-w-3xl max-h-[90vh] bg-[#F4F5F7] text-slate-900 rounded-2xl border border-slate-200 shadow-2xl overflow-hidden flex flex-col">
+            <div className="px-5 py-4 bg-[#0F172A] text-white flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-2">
+                <Info className="w-5 h-5 text-[#F97316]" />
+                <h3 id="about-modal-title" className="font-display text-2xl font-bold leading-none">
+                  Acerca del Sistema
+                </h3>
+              </div>
+              <button
+                type="button"
+                aria-label="Cerrar"
+                onClick={() => setAboutOpen(false)}
+                className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg hover:bg-slate-800"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-4 sm:p-6 overflow-y-auto">
+              <AboutSystemContent
+                businessName={businessName}
+                companyLogo={companyLogo}
+                compact
+              />
+            </div>
           </div>
         </div>
       )}

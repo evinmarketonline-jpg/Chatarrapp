@@ -94,6 +94,7 @@ export interface BusinessSettings {
   address?: string;
   phone?: string;
   exchangeRateBsPerUsd: number;
+  exchangeRateUpdatedAt?: DateLike;
   cashOpeningUsd: number;
   cashOpeningBs: number;
   nextReceiptNumber: number;
@@ -265,4 +266,5 @@ export type AppSection =
   | 'materiales'
   | 'contactos'
   | 'caja'
-  | 'panel';
+  | 'panel'
+  | 'acerca';

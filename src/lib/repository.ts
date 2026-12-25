@@ -214,6 +214,13 @@ export async function updateBusinessSettings(
       ? Number(patch.exchangeRateBsPerUsd)
       : current.exchangeRateBsPerUsd;
 
+  const clampedRate = Math.max(
+    0.01,
+    Math.min(1000000, Number.isFinite(nextRate) ? round2(nextRate) : current.exchangeRateBsPerUsd)
+  );
+  const nowIso = new Date().toISOString();
+  const rateWasAdjusted = patch.exchangeRateBsPerUsd !== undefined;
+
   const updated: BusinessSettings = {
     ...current,
     businessName:
@@ -222,10 +229,8 @@ export async function updateBusinessSettings(
     rif: (patch.rif ?? current.rif ?? '').trim().slice(0, LIMITS.rif),
     address: (patch.address ?? current.address ?? '').trim().slice(0, LIMITS.address),
     phone: (patch.phone ?? current.phone ?? '').trim().slice(0, LIMITS.phone),
-    exchangeRateBsPerUsd: Math.max(
-      0.01,
-      Math.min(1000000, Number.isFinite(nextRate) ? round2(nextRate) : current.exchangeRateBsPerUsd)
-    ),
+    exchangeRateBsPerUsd: clampedRate,
+    exchangeRateUpdatedAt: rateWasAdjusted ? nowIso : current.exchangeRateUpdatedAt,
     cashOpeningUsd: Math.max(0, round2(Number(patch.cashOpeningUsd ?? current.cashOpeningUsd) || 0)),
     cashOpeningBs: Math.max(0, round2(Number(patch.cashOpeningBs ?? current.cashOpeningBs) || 0)),
     nextReceiptNumber: Math.max(
@@ -237,7 +242,7 @@ export async function updateBusinessSettings(
       Math.floor(Number(patch.nextClosureNumber ?? current.nextClosureNumber ?? 1) || 1)
     ),
     ownerId: LOCAL_OWNER_ID,
-    updatedAt: new Date().toISOString(),
+    updatedAt: nowIso,
   };
 
   writeJson(KEYS.settings, updated);

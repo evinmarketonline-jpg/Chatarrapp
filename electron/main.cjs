@@ -1,4 +1,4 @@
-const { app, BrowserWindow, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, shell } = require('electron');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -41,6 +41,7 @@ const MIME_TYPES = {
 
 let server = null;
 let mainWindow = null;
+let activeLocalUrl = null;
 
 function isSafeExternalUrl(rawUrl) {
   try {
@@ -110,9 +111,11 @@ async function createWindow() {
   // Puerto fijo 4173 para conservar siempre el mismo origen localStorage
   // (respalda automaticamente a un puerto libre si 4173 esta ocupado)
   const localUrl = await startLocalServer(4173);
+  activeLocalUrl = localUrl;
 
   const iconPath = path.join(__dirname, '..', 'public', 'pwa-512x512.png');
   const hasIcon = fs.existsSync(iconPath);
+  const preloadPath = path.join(__dirname, 'preload.cjs');
 
   mainWindow = new BrowserWindow({
     width: 1180,
@@ -125,6 +128,7 @@ async function createWindow() {
     autoHideMenuBar: true,
     show: false,
     webPreferences: {
+      preload: preloadPath,
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -163,6 +167,18 @@ async function createWindow() {
 
   await mainWindow.loadURL(localUrl);
 }
+
+ipcMain.on('app-quit', (event) => {
+  const senderUrl = event.senderFrame?.url || '';
+  if (activeLocalUrl && senderUrl && !senderUrl.startsWith(activeLocalUrl)) {
+    return;
+  }
+  if (server) {
+    server.close();
+    server = null;
+  }
+  app.quit();
+});
 
 app.on('second-instance', () => {
   if (mainWindow) {

@@ -2,9 +2,11 @@ import React, { useState } from 'react';
 import {
   BarChart3,
   ClipboardCheck,
+  Info,
   Layers,
   Menu,
   Package,
+  Power,
   Receipt,
   Scale,
   ShieldCheck,
@@ -18,6 +20,7 @@ import {
 } from 'lucide-react';
 import { AppProvider, useApp } from './context/AppContext';
 import { AccessGateView } from './components/AccessGateView';
+import { ExitConfirmModal } from './components/ExitConfirmModal';
 import { ScaleView } from './components/ScaleView';
 import { ReceiptsView } from './components/ReceiptsView';
 import { DailyCloseView } from './components/DailyCloseView';
@@ -26,8 +29,11 @@ import { MaterialsView } from './components/MaterialsView';
 import { ContactsView } from './components/ContactsView';
 import { CashExpensesView } from './components/CashExpensesView';
 import { DashboardView } from './components/DashboardView';
+import { AboutSystemView } from './components/AboutSystemView';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { isDesktopApp, requestCloseApp } from './lib/desktopApp';
+import { formatDateTime } from './lib/format';
 import type { AppSection } from './types/models';
 
 const NAV_ITEMS: Array<{ id: AppSection; label: string; shortLabel: string; icon: React.FC<{ className?: string }> }> = [
@@ -41,6 +47,7 @@ const NAV_ITEMS: Array<{ id: AppSection; label: string; shortLabel: string; icon
   { id: 'contactos', label: 'Clientes y Proveedores', shortLabel: 'Contactos', icon: Users },
   { id: 'caja', label: 'Caja y Gastos', shortLabel: 'Caja', icon: Wallet },
   { id: 'panel', label: 'Panel Administrativo', shortLabel: 'Panel', icon: BarChart3 },
+  { id: 'acerca', label: 'Acerca del Sistema', shortLabel: 'Acerca', icon: Info },
 ];
 
 const Shell: React.FC = () => {
@@ -61,21 +68,96 @@ const Shell: React.FC = () => {
   const [rateModalOpen, setRateModalOpen] = useState(false);
   const [rateDraft, setRateDraft] = useState('');
   const [savingRate, setSavingRate] = useState(false);
+  const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
+  const [appClosed, setAppClosed] = useState(false);
+
+  const desktopMode = isDesktopApp();
+  const currentRate = settings?.exchangeRateBsPerUsd || 90;
+
+  const handleConfirmExit = () => {
+    setExitConfirmOpen(false);
+    setMobileMenuOpen(false);
+    lockAccessProfile();
+    const closedByHost = requestCloseApp();
+    if (!closedByHost) {
+      setAppClosed(true);
+    }
+  };
+
+  const handleUpdateExchangeRate = async (nextRate: number) => {
+    await saveSettings({ exchangeRateBsPerUsd: nextRate });
+  };
+
+  if (appClosed) {
+    return (
+      <div className="min-h-screen bg-[#0F172A] text-white flex items-center justify-center p-6">
+        <div className="w-full max-w-sm rounded-2xl bg-slate-900 border border-slate-700 p-7 text-center space-y-5 shadow-2xl">
+          <div className="w-14 h-14 mx-auto rounded-2xl bg-slate-800 border border-slate-700 flex items-center justify-center">
+            <Power className="w-7 h-7 text-red-400" />
+          </div>
+          <div className="space-y-1.5">
+            <h1 className="font-display text-3xl font-bold tracking-tight">
+              Aplicación cerrada
+            </h1>
+            <p className="text-sm text-slate-300 leading-relaxed">
+              Tu sesión se cerró correctamente. Todos los datos y el precio del dólar (
+              <span className="font-mono font-bold text-white">Bs {currentRate.toFixed(2)} / $</span>
+              ) siguen guardados en este equipo.
+            </p>
+          </div>
+          <p className="text-xs text-slate-400">
+            Ya puedes cerrar esta ventana o volver a entrar cuando lo necesites.
+          </p>
+          <button
+            type="button"
+            onClick={() => setAppClosed(false)}
+            className="w-full min-h-[48px] rounded-xl bg-[#C2410C] hover:bg-orange-700 text-sm font-bold text-white transition-colors"
+          >
+            Volver a abrir
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (!activeAccessProfile) {
     return (
-      <AccessGateView
-        businessName={settings?.businessName || 'ChatarraApp'}
-        companyLogo={companyLogo}
-        profiles={accessProfiles}
-        onUnlock={unlockAccessProfile}
-        onSetupOperator={setupOperatorProfile}
-      />
+      <>
+        <AccessGateView
+          businessName={settings?.businessName || 'ChatarraApp'}
+          companyLogo={companyLogo}
+          profiles={accessProfiles}
+          exchangeRate={currentRate}
+          exchangeRateUpdatedAt={settings?.exchangeRateUpdatedAt}
+          onUpdateExchangeRate={handleUpdateExchangeRate}
+          onRequestExit={() => setExitConfirmOpen(true)}
+          onUnlock={unlockAccessProfile}
+          onSetupOperator={setupOperatorProfile}
+        />
+        <ExitConfirmModal
+          open={exitConfirmOpen}
+          isDesktop={desktopMode}
+          onCancel={() => setExitConfirmOpen(false)}
+          onConfirm={handleConfirmExit}
+        />
+        {toast && (
+          <div
+            role="status"
+            onClick={clearToast}
+            className={`fixed top-4 right-4 z-[70] max-w-xs px-4 py-3 rounded-lg text-xs font-semibold text-white cursor-pointer border ${
+              toast.tone === 'error'
+                ? 'bg-red-700 border-red-800'
+                : 'bg-[#0F172A] border-slate-700'
+            }`}
+          >
+            {toast.message}
+          </div>
+        )}
+      </>
     );
   }
 
   const currentItem = NAV_ITEMS.find((i) => i.id === section) || NAV_ITEMS[0];
-  const currentRate = settings?.exchangeRateBsPerUsd || 90;
 
   const openRateModal = () => {
     setRateDraft(String(currentRate));
@@ -84,11 +166,11 @@ const Shell: React.FC = () => {
 
   const handleSaveRate = async (e: React.FormEvent) => {
     e.preventDefault();
-    const parsed = parseFloat(rateDraft);
-    if (!Number.isFinite(parsed) || parsed <= 0) return;
+    const parsed = parseFloat(rateDraft.trim().replace(',', '.'));
+    if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 1000000) return;
     setSavingRate(true);
     try {
-      await saveSettings({ exchangeRateBsPerUsd: parsed });
+      await handleUpdateExchangeRate(parsed);
       setRateModalOpen(false);
     } finally {
       setSavingRate(false);
@@ -123,6 +205,8 @@ const Shell: React.FC = () => {
         return <CashExpensesView />;
       case 'panel':
         return <DashboardView />;
+      case 'acerca':
+        return <AboutSystemView />;
       default:
         return <ScaleView key="bascula" mode="compra" allowModeSwitch />;
     }
@@ -133,17 +217,13 @@ const Shell: React.FC = () => {
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 bg-[#0F172A] text-white z-30">
         <div className="h-16 px-5 flex items-center gap-2.5 border-b border-slate-800 shrink-0">
-          {companyLogo ? (
-            <img
-              src={companyLogo}
-              alt={settings?.businessName || 'Logo'}
-              className="w-8 h-8 rounded-lg object-contain bg-white p-0.5 shrink-0"
-            />
-          ) : (
-            <div className="w-8 h-8 rounded-lg bg-[#C2410C] flex items-center justify-center shrink-0">
-              <Scale className="w-4 h-4 text-white" />
-            </div>
-          )}
+          <img
+            src={companyLogo || '/assets/aistudio/image_4743df02_d073585a.jpg'}
+            alt={settings?.businessName || 'ChatarraApp'}
+            className={`w-10 h-10 rounded-lg shrink-0 ${
+              companyLogo ? 'object-contain bg-white p-0.5' : 'object-cover bg-[#111723]'
+            }`}
+          />
           <span className="font-display text-2xl font-bold tracking-tight whitespace-nowrap truncate">
             {settings?.businessName || 'ChatarraApp'}
           </span>
@@ -203,6 +283,14 @@ const Shell: React.FC = () => {
             <UserRoundCog className="w-3.5 h-3.5" />
             <span>Cambiar perfil</span>
           </button>
+          <button
+            type="button"
+            onClick={() => setExitConfirmOpen(true)}
+            className="w-full min-h-[40px] inline-flex items-center justify-center gap-2 rounded-lg border border-red-500/40 bg-red-600/15 hover:bg-red-600 text-xs font-bold text-red-200 hover:text-white transition-colors"
+          >
+            <Power className="w-3.5 h-3.5" />
+            <span>Salir y cerrar</span>
+          </button>
           <div className="text-[11px] text-slate-400 text-center">
             Modo local · Datos en este equipo
           </div>
@@ -224,13 +312,22 @@ const Shell: React.FC = () => {
               type="button"
               onClick={openRateModal}
               className="min-h-[40px] px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-xs font-mono tabular-nums font-bold text-slate-900 whitespace-nowrap transition-colors"
-              title="Actualizar tasa del día"
+              title="Ajustar precio del dólar (fijo hasta nuevo ajuste)"
             >
               Bs {currentRate.toFixed(2)} / $
             </button>
             <div className="hidden sm:block">
               <PWAInstallButton />
             </div>
+            <button
+              type="button"
+              onClick={() => setExitConfirmOpen(true)}
+              className="min-h-[40px] inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-600 px-3 text-xs font-bold text-red-700 hover:text-white transition-colors whitespace-nowrap"
+              title="Salir y cerrar la aplicación"
+            >
+              <Power className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Salir</span>
+            </button>
           </div>
         </header>
 
@@ -268,7 +365,7 @@ const Shell: React.FC = () => {
             type="button"
             onClick={() => setMobileMenuOpen(true)}
             className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors ${
-              ['cierre', 'inventario', 'materiales', 'contactos', 'caja', 'panel'].includes(section)
+              ['cierre', 'inventario', 'materiales', 'contactos', 'caja', 'panel', 'acerca'].includes(section)
                 ? 'text-[#C2410C]'
                 : 'text-slate-500'
             }`}
@@ -295,7 +392,7 @@ const Shell: React.FC = () => {
               </button>
             </div>
             <div className="grid grid-cols-2 gap-2.5">
-              {NAV_ITEMS.filter((i) => ['cierre', 'inventario', 'materiales', 'contactos', 'caja', 'panel'].includes(i.id)).map((item) => {
+              {NAV_ITEMS.filter((i) => ['cierre', 'inventario', 'materiales', 'contactos', 'caja', 'panel', 'acerca'].includes(i.id)).map((item) => {
                 const Icon = item.icon;
                 const active = section === item.id;
                 return (
@@ -352,6 +449,17 @@ const Shell: React.FC = () => {
                   <span>Cambiar</span>
                 </button>
               </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setExitConfirmOpen(true);
+                }}
+                className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 hover:bg-red-700 text-xs font-bold text-white transition-colors"
+              >
+                <Power className="w-4 h-4" />
+                <span>Salir y cerrar la app</span>
+              </button>
               <div className="flex items-center justify-between gap-2">
                 <PWAInstallButton />
                 <span className="text-[11px] text-slate-500">Modo local</span>
@@ -379,13 +487,19 @@ const Shell: React.FC = () => {
                 <X className="w-5 h-5" />
               </button>
             </div>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Este valor se mantiene fijo en este equipo hasta que hagas un nuevo ajuste.
+              {settings?.exchangeRateUpdatedAt && (
+                <span className="block text-[11px] text-slate-500 mt-1">
+                  Último ajuste: {formatDateTime(settings.exchangeRateUpdatedAt)}
+                </span>
+              )}
+            </p>
             <label className="block">
               <span className="text-xs font-semibold text-slate-700">Bolívares por 1 USD (Bs / $)</span>
               <input
-                type="number"
+                type="text"
                 inputMode="decimal"
-                step="any"
-                min="0.01"
                 required
                 autoFocus
                 value={rateDraft}
@@ -403,6 +517,13 @@ const Shell: React.FC = () => {
           </form>
         </div>
       )}
+
+      <ExitConfirmModal
+        open={exitConfirmOpen}
+        isDesktop={desktopMode}
+        onCancel={() => setExitConfirmOpen(false)}
+        onConfirm={handleConfirmExit}
+      />
 
       {/* Toast Feedback */}
       {toast && (
