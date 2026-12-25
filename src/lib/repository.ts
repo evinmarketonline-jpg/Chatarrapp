@@ -953,3 +953,54 @@ export function importLocalBackup(rawJson: string): void {
   window.localStorage.setItem(KEYS.seeded, '1');
   emitChange();
 }
+
+export interface ResetDatabaseOptions {
+  seedStarterCatalog: boolean;
+  keepCompanyAndRate: boolean;
+}
+
+export function resetLocalDatabase(options: ResetDatabaseOptions): void {
+  const current = readJson<BusinessSettings | null>(KEYS.settings, null) || createDefaultSettings();
+  const defaults = createDefaultSettings();
+
+  const nextSettings: BusinessSettings = options.keepCompanyAndRate
+    ? {
+        ...defaults,
+        businessName: current.businessName,
+        rif: current.rif || '',
+        address: current.address || '',
+        phone: current.phone || '',
+        exchangeRateBsPerUsd: current.exchangeRateBsPerUsd || defaults.exchangeRateBsPerUsd,
+        exchangeRateUpdatedAt: current.exchangeRateUpdatedAt,
+        cashOpeningUsd: 0,
+        cashOpeningBs: 0,
+        nextReceiptNumber: 1,
+        nextClosureNumber: 1,
+        ownerId: LOCAL_OWNER_ID,
+        updatedAt: new Date().toISOString(),
+      }
+    : {
+        ...defaults,
+        ownerId: LOCAL_OWNER_ID,
+        updatedAt: new Date().toISOString(),
+      };
+
+  writeJson(KEYS.settings, nextSettings);
+  writeJson(KEYS.materials, options.seedStarterCatalog ? buildStarterMaterials() : []);
+  writeJson(KEYS.contacts, []);
+  writeJson(KEYS.transactions, []);
+  writeJson(KEYS.itemsByTx, {});
+  writeJson(KEYS.expenses, []);
+  writeJson(KEYS.closures, []);
+
+  if (!options.keepCompanyAndRate) {
+    try {
+      window.localStorage.removeItem(`chatarraapp_logo_${LOCAL_OWNER_ID}`);
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  window.localStorage.setItem(KEYS.seeded, '1');
+  emitChange();
+}

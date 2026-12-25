@@ -3,9 +3,11 @@ import {
   initializeLocalWorkspace,
   loadLocalSnapshot,
   LOCAL_OWNER_ID,
+  resetLocalDatabase,
   seedStarterMaterials,
   subscribeLocalData,
   updateBusinessSettings,
+  type ResetDatabaseOptions,
 } from '../lib/repository';
 import {
   ADMIN_PROFILE_ID,
@@ -71,6 +73,10 @@ interface AppContextValue {
   adminChangePasscode: (
     currentPasscode: string,
     newPasscode: string
+  ) => Promise<{ ok: boolean; error?: string }>;
+  adminResetDatabase: (
+    adminPasscode: string,
+    options: ResetDatabaseOptions
   ) => Promise<{ ok: boolean; error?: string }>;
   seedMaterials: () => Promise<void>;
   toast: { message: string; tone: 'success' | 'error' } | null;
@@ -381,6 +387,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [activeAccessProfile, accessProfiles, showToast]
   );
 
+  const adminResetDatabase = useCallback(
+    async (
+      adminPasscode: string,
+      options: ResetDatabaseOptions
+    ): Promise<{ ok: boolean; error?: string }> => {
+      if (activeAccessProfile?.role !== 'admin') {
+        return { ok: false, error: 'Acción permitida únicamente para el Administrador registrado.' };
+      }
+      const admin = accessProfiles.find((p) => p.id === ADMIN_PROFILE_ID);
+      if (!admin || !admin.passcodeHash) {
+        return { ok: false, error: 'Perfil Administrador no disponible.' };
+      }
+      if (!adminPasscode.trim()) {
+        return { ok: false, error: 'Ingresa tu clave de Administrador para confirmar.' };
+      }
+      const valid = await verifyPasscode(adminPasscode, admin.passcodeHash);
+      if (!valid) {
+        return { ok: false, error: 'La clave de Administrador es incorrecta.' };
+      }
+      resetLocalDatabase(options);
+      showToast('Base de datos reiniciada correctamente.');
+      return { ok: true };
+    },
+    [activeAccessProfile, accessProfiles, showToast]
+  );
+
   const value = useMemo<AppContextValue>(
     () => ({
       user: LOCAL_USER,
@@ -408,6 +440,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       adminUpdateOperatorProfile,
       adminResetOperatorProfile,
       adminChangePasscode,
+      adminResetDatabase,
       seedMaterials,
       toast,
       showToast,
@@ -435,6 +468,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       adminUpdateOperatorProfile,
       adminResetOperatorProfile,
       adminChangePasscode,
+      adminResetDatabase,
       seedMaterials,
       toast,
       showToast,

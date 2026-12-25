@@ -8,7 +8,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Building2, ChevronDown, Download, FileSpreadsheet, ImagePlus, Lock, Save, Trash2, Upload, Users } from 'lucide-react';
+import { Building2, ChevronDown, Download, FileSpreadsheet, ImagePlus, Lock, RotateCcw, Save, Trash2, Upload, Users } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import {
   formatBs,
@@ -26,6 +26,7 @@ import {
 } from '../lib/excelExport';
 import { exportLocalBackup, importLocalBackup } from '../lib/repository';
 import { AccessProfilesManager } from './AccessProfilesManager';
+import { DatabaseResetModal } from './DatabaseResetModal';
 import { LIMITS } from '../types/models';
 
 type AdminTab = 'resumen' | 'empresa' | 'perfiles';
@@ -77,7 +78,9 @@ export const DashboardView: React.FC = () => {
     saveSettings,
     companyLogo,
     saveCompanyLogo,
+    activeAccessProfile,
     isAdminProfile,
+    adminResetDatabase,
     showToast,
   } = useApp();
   const [tab, setTab] = useState<AdminTab>('resumen');
@@ -94,6 +97,26 @@ export const DashboardView: React.FC = () => {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const backupInputRef = useRef<HTMLInputElement>(null);
+  const [resetModalOpen, setResetModalOpen] = useState(false);
+
+  const handleExportBackup = () => {
+    try {
+      const bundle = exportLocalBackup();
+      const blob = new Blob([JSON.stringify(bundle, null, 2)], {
+        type: 'application/json',
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const day = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `ChatarraApp-Respaldo-${day}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Respaldo local descargado.');
+    } catch {
+      showToast('No se pudo generar el respaldo.', 'error');
+    }
+  };
   const [bizName, setBizName] = useState(settings?.businessName || '');
   const [rif, setRif] = useState(settings?.rif || '');
   const [phone, setPhone] = useState(settings?.phone || '');
@@ -630,24 +653,7 @@ export const DashboardView: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
                 <button
                   type="button"
-                  onClick={() => {
-                    try {
-                      const bundle = exportLocalBackup();
-                      const blob = new Blob([JSON.stringify(bundle, null, 2)], {
-                        type: 'application/json',
-                      });
-                      const url = URL.createObjectURL(blob);
-                      const a = document.createElement('a');
-                      const day = new Date().toISOString().slice(0, 10);
-                      a.href = url;
-                      a.download = `ChatarraApp-Respaldo-${day}.json`;
-                      a.click();
-                      URL.revokeObjectURL(url);
-                      showToast('Respaldo local descargado.');
-                    } catch {
-                      showToast('No se pudo generar el respaldo.', 'error');
-                    }
-                  }}
+                  onClick={handleExportBackup}
                   className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg bg-[#0F172A] px-3 py-2 text-xs font-bold text-white hover:bg-slate-800"
                 >
                   <Download className="w-4 h-4" />
@@ -685,8 +691,42 @@ export const DashboardView: React.FC = () => {
                 </button>
               </div>
             </div>
+
+            {isAdminProfile && (
+              <div className="bg-red-50 border border-red-200 rounded-xl p-5 space-y-3">
+                <div className="flex items-center gap-2 text-red-800">
+                  <Lock className="w-4 h-4 shrink-0" />
+                  <h3 className="font-display text-xl font-bold leading-none">
+                    Reinicio de la base de datos
+                  </h3>
+                </div>
+                <p className="text-xs text-red-800/90 leading-relaxed">
+                  Exclusivo para el Administrador registrado. Borra boletas, inventario, contactos,
+                  gastos y cierres diarios para iniciar desde cero. Se solicitará tu clave de Admin
+                  y confirmación expresa.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setResetModalOpen(true)}
+                  className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg bg-red-600 hover:bg-red-700 px-3 py-2 text-xs font-bold text-white transition-colors"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  <span>Reiniciar base de datos</span>
+                </button>
+              </div>
+            )}
           </aside>
         </div>
+      )}
+
+      {isAdminProfile && (
+        <DatabaseResetModal
+          open={resetModalOpen}
+          adminName={activeAccessProfile?.name || 'Admin'}
+          onClose={() => setResetModalOpen(false)}
+          onBackupFirst={handleExportBackup}
+          onConfirmReset={adminResetDatabase}
+        />
       )}
     </div>
   );

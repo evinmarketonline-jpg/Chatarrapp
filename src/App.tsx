@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   BarChart3,
   ClipboardCheck,
@@ -6,6 +6,8 @@ import {
   Layers,
   Menu,
   Package,
+  PanelLeft,
+  PanelLeftClose,
   Power,
   Receipt,
   Scale,
@@ -70,9 +72,62 @@ const Shell: React.FC = () => {
   const [savingRate, setSavingRate] = useState(false);
   const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
   const [appClosed, setAppClosed] = useState(false);
+  const [sidebarPinned, setSidebarPinned] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('chatarraapp_sidebar_pinned') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [sidebarHovered, setSidebarHovered] = useState(false);
+  const retractTimerRef = useRef<number | null>(null);
 
+  const sidebarExpanded = sidebarPinned || sidebarHovered;
   const desktopMode = isDesktopApp();
   const currentRate = settings?.exchangeRateBsPerUsd || 90;
+
+  useEffect(() => {
+    return () => {
+      if (retractTimerRef.current !== null) {
+        window.clearTimeout(retractTimerRef.current);
+      }
+    };
+  }, []);
+
+  const clearRetractTimer = () => {
+    if (retractTimerRef.current !== null) {
+      window.clearTimeout(retractTimerRef.current);
+      retractTimerRef.current = null;
+    }
+  };
+
+  const handleSidebarEnter = () => {
+    clearRetractTimer();
+    setSidebarHovered(true);
+  };
+
+  const handleSidebarLeave = () => {
+    clearRetractTimer();
+    retractTimerRef.current = window.setTimeout(() => {
+      setSidebarHovered(false);
+    }, 240);
+  };
+
+  const toggleSidebarPinned = () => {
+    clearRetractTimer();
+    setSidebarPinned((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('chatarraapp_sidebar_pinned', next ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      if (!next) {
+        setSidebarHovered(false);
+      }
+      return next;
+    });
+  };
 
   const handleConfirmExit = () => {
     setExitConfirmOpen(false);
@@ -180,6 +235,10 @@ const Shell: React.FC = () => {
   const navigate = (next: AppSection) => {
     setSection(next);
     setMobileMenuOpen(false);
+    if (!sidebarPinned) {
+      clearRetractTimer();
+      setSidebarHovered(false);
+    }
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
@@ -214,22 +273,52 @@ const Shell: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#F4F5F7] text-[#0F172A] flex">
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 bg-[#0F172A] text-white z-30">
-        <div className="h-16 px-5 flex items-center gap-2.5 border-b border-slate-800 shrink-0">
-          <img
-            src={companyLogo || '/assets/aistudio/image_4743df02_d073585a.jpg'}
-            alt={settings?.businessName || 'ChatarraApp'}
-            className={`w-10 h-10 rounded-lg shrink-0 ${
-              companyLogo ? 'object-contain bg-white p-0.5' : 'object-cover bg-[#111723]'
-            }`}
-          />
-          <span className="font-display text-2xl font-bold tracking-tight whitespace-nowrap truncate">
-            {settings?.businessName || 'ChatarraApp'}
-          </span>
+      {/* Desktop Retractable Sidebar */}
+      <aside
+        aria-label="Menú lateral"
+        onMouseEnter={handleSidebarEnter}
+        onMouseLeave={handleSidebarLeave}
+        className={`hidden lg:flex lg:flex-col lg:fixed lg:inset-y-0 bg-[#0F172A] text-white z-30 overflow-hidden transition-[width,box-shadow] duration-200 ease-out ${
+          sidebarExpanded ? 'lg:w-64' : 'lg:w-[68px]'
+        } ${sidebarHovered && !sidebarPinned ? 'shadow-2xl' : ''}`}
+      >
+        <div
+          className={`h-16 flex items-center border-b border-slate-800 shrink-0 ${
+            sidebarExpanded ? 'px-4 justify-between gap-2' : 'px-0 justify-center'
+          }`}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <img
+              src={companyLogo || '/assets/aistudio/image_4743df02_d073585a.jpg'}
+              alt={settings?.businessName || 'ChatarraApp'}
+              className={`w-9 h-9 rounded-lg shrink-0 ${
+                companyLogo ? 'object-contain bg-white p-0.5' : 'object-cover bg-[#111723]'
+              }`}
+            />
+            {sidebarExpanded && (
+              <span className="font-display text-2xl font-bold tracking-tight whitespace-nowrap truncate">
+                {settings?.businessName || 'ChatarraApp'}
+              </span>
+            )}
+          </div>
+          {sidebarExpanded && (
+            <button
+              type="button"
+              onClick={toggleSidebarPinned}
+              title={sidebarPinned ? 'Contraer menú al no usarlo' : 'Fijar menú abierto'}
+              aria-label={sidebarPinned ? 'Contraer menú al no usarlo' : 'Fijar menú abierto'}
+              className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 shrink-0 transition-colors"
+            >
+              {sidebarPinned ? (
+                <PanelLeftClose className="w-4 h-4" />
+              ) : (
+                <PanelLeft className="w-4 h-4" />
+              )}
+            </button>
+          )}
         </div>
 
-        <nav className="flex-1 overflow-y-auto p-3 space-y-1">
+        <nav className={`flex-1 overflow-y-auto overflow-x-hidden py-3 space-y-1 ${sidebarExpanded ? 'px-3' : 'px-2.5'}`}>
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = section === item.id;
@@ -237,22 +326,33 @@ const Shell: React.FC = () => {
               <button
                 key={item.id}
                 type="button"
+                title={item.label}
+                aria-label={item.label}
                 onClick={() => navigate(item.id)}
-                className={`w-full min-h-[44px] px-3 py-2.5 rounded-lg flex items-center gap-3 text-sm font-medium transition-colors whitespace-nowrap ${
+                className={`w-full min-h-[44px] rounded-lg flex items-center text-sm font-medium transition-colors whitespace-nowrap ${
+                  sidebarExpanded ? 'px-3 gap-3 justify-start' : 'px-0 justify-center'
+                } ${
                   active
                     ? 'bg-[#C2410C] text-white font-semibold'
                     : 'text-slate-300 hover:bg-slate-800 hover:text-white'
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0" />
-                <span className="truncate">{item.label}</span>
+                {sidebarExpanded && <span className="truncate">{item.label}</span>}
               </button>
             );
           })}
         </nav>
 
-        <div className="p-4 border-t border-slate-800 space-y-2.5 shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <div className={`border-t border-slate-800 space-y-2.5 shrink-0 ${sidebarExpanded ? 'p-4' : 'p-2.5'}`}>
+          <div
+            className={`flex items-center min-w-0 ${
+              sidebarExpanded ? 'gap-2.5 justify-start' : 'justify-center'
+            }`}
+            title={`${activeAccessProfile.name} (${
+              activeAccessProfile.role === 'admin' ? 'Administrador' : 'Usuario operador'
+            })`}
+          >
             <div
               className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
                 activeAccessProfile.role === 'admin'
@@ -266,42 +366,71 @@ const Shell: React.FC = () => {
                 <User className="w-4 h-4" />
               )}
             </div>
-            <div className="min-w-0">
-              <div className="text-xs font-bold text-white truncate">
-                {activeAccessProfile.name}
+            {sidebarExpanded && (
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-white truncate">
+                  {activeAccessProfile.name}
+                </div>
+                <div className="text-[11px] text-slate-400 truncate">
+                  {activeAccessProfile.role === 'admin' ? 'Administrador' : 'Usuario operador'}
+                </div>
               </div>
-              <div className="text-[11px] text-slate-400 truncate">
-                {activeAccessProfile.role === 'admin' ? 'Administrador' : 'Usuario operador'}
-              </div>
-            </div>
+            )}
           </div>
           <button
             type="button"
             onClick={lockAccessProfile}
-            className="w-full min-h-[40px] inline-flex items-center justify-center gap-2 rounded-lg bg-[#C2410C] hover:bg-orange-700 text-xs font-bold text-white transition-colors"
+            title="Cambiar perfil"
+            aria-label="Cambiar perfil"
+            className={`w-full min-h-[40px] inline-flex items-center justify-center rounded-lg bg-[#C2410C] hover:bg-orange-700 text-xs font-bold text-white transition-colors ${
+              sidebarExpanded ? 'gap-2 px-3' : 'px-0'
+            }`}
           >
-            <UserRoundCog className="w-3.5 h-3.5" />
-            <span>Cambiar perfil</span>
+            <UserRoundCog className="w-3.5 h-3.5 shrink-0" />
+            {sidebarExpanded && <span className="truncate">Cambiar perfil</span>}
           </button>
           <button
             type="button"
             onClick={() => setExitConfirmOpen(true)}
-            className="w-full min-h-[40px] inline-flex items-center justify-center gap-2 rounded-lg border border-red-500/40 bg-red-600/15 hover:bg-red-600 text-xs font-bold text-red-200 hover:text-white transition-colors"
+            title="Salir y cerrar"
+            aria-label="Salir y cerrar"
+            className={`w-full min-h-[40px] inline-flex items-center justify-center rounded-lg border border-red-500/40 bg-red-600/15 hover:bg-red-600 text-xs font-bold text-red-200 hover:text-white transition-colors ${
+              sidebarExpanded ? 'gap-2 px-3' : 'px-0'
+            }`}
           >
-            <Power className="w-3.5 h-3.5" />
-            <span>Salir y cerrar</span>
+            <Power className="w-3.5 h-3.5 shrink-0" />
+            {sidebarExpanded && <span className="truncate">Salir y cerrar</span>}
           </button>
-          <div className="text-[11px] text-slate-400 text-center">
-            Modo local · Datos en este equipo
-          </div>
+          {sidebarExpanded && (
+            <div className="text-[11px] text-slate-400 text-center whitespace-nowrap truncate">
+              Modo local · Datos en este equipo
+            </div>
+          )}
         </div>
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex-1 lg:pl-64 flex flex-col min-w-0">
+      <div
+        className={`flex-1 flex flex-col min-w-0 transition-[padding-left] duration-200 ease-out ${
+          sidebarPinned ? 'lg:pl-64' : 'lg:pl-[68px]'
+        }`}
+      >
         {/* Top Bar (compact 52-60px for 15% mobile cap) */}
         <header className="sticky top-0 z-20 h-[56px] bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={toggleSidebarPinned}
+              title={sidebarPinned ? 'Contraer menú lateral' : 'Fijar menú lateral abierto'}
+              aria-label={sidebarPinned ? 'Contraer menú lateral' : 'Fijar menú lateral abierto'}
+              className="hidden lg:inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-200 text-slate-700 transition-colors shrink-0"
+            >
+              {sidebarPinned ? (
+                <PanelLeftClose className="w-4 h-4" />
+              ) : (
+                <PanelLeft className="w-4 h-4" />
+              )}
+            </button>
             <h1 className="font-display text-2xl sm:text-[26px] font-bold tracking-tight text-slate-900 truncate">
               {currentItem.label}
             </h1>

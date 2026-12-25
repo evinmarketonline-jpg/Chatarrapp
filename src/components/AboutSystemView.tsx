@@ -13,6 +13,7 @@ import {
   DatabaseBackup,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { PromoFlyerCard } from './PromoFlyerCard';
 
 export const CREATOR_NAME = 'Felix Lucena';
 export const CREATOR_PHONE_DISPLAY = '+58 414-4803062';
@@ -202,9 +203,12 @@ export const AboutSystemContent: React.FC<AboutSystemContentProps> = ({
 export const AboutSystemView: React.FC = () => {
   const { settings, companyLogo } = useApp();
   return (
-    <AboutSystemContent
-      businessName={settings?.businessName || 'ChatarraApp'}
-      companyLogo={companyLogo}
-    />
+    <div className="space-y-6">
+      <AboutSystemContent
+        businessName={settings?.businessName || 'ChatarraApp'}
+        companyLogo={companyLogo}
+      />
+      <PromoFlyerCard />
+    </div>
   );
 };
