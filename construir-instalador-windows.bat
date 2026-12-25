@@ -116,6 +116,15 @@ if errorlevel 1 goto :ERR_ELECTRON_INSTALL
 goto :AFTER_ELECTRON_INSTALL
 
 :AFTER_ELECTRON_INSTALL
+if exist "node_modules\electron\dist\electron.exe" goto :ELECTRON_BIN_OK
+if not exist "node_modules\electron\install.js" goto :ERR_ELECTRON_INSTALL
+echo Descargando binario de Electron (npm 11 puede omitir postinstall)...
+echo === PASO 4b: node node_modules\electron\install.js === >> "%LOG_FILE%"
+call node node_modules\electron\install.js >> "%LOG_FILE%" 2>&1
+if errorlevel 1 goto :ERR_ELECTRON_INSTALL
+if not exist "node_modules\electron\dist\electron.exe" goto :ERR_ELECTRON_INSTALL
+
+:ELECTRON_BIN_OK
 popd
 
 :ELECTRON_CACHE_OK
