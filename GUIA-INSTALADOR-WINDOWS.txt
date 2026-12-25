@@ -12,8 +12,9 @@ Ademas, el proyecto ya incluye listos los archivos para generar el
 instalador .exe:
 
   - electron/main.cjs                  (Motor optimizado de bajo consumo)
-  - electron-builder.json              (Configuracion del instalador NSIS)
-  - construir-instalador-windows.bat   (Script automatico de 1 clic)
+  - electron-builder.json              (Configuracion base de referencia)
+  - scripts/prepare-electron-build.mjs (Prepara carpeta aislada _electron_build)
+  - construir-instalador-windows.bat   (Script automatico de 1 clic con log)
 
 Los ejecutables .exe de Windows NO pueden compilarse dentro de un
 servidor en la nube Linux; se generan en tu PC con Windows siguiendo
@@ -25,12 +26,11 @@ Windows 7, 8, 8.1, 10 o 11 sin necesidad de instalar Node.js alli.
 ====================================================================
 PASO 1: PREPARAR EL EQUIPO DONDE VAS A COMPILAR EL .EXE
 ====================================================================
-1. Recomendado: usa una PC con Windows 10 u 11 para GENERAR el .exe
-   (el instalador generado en ella igualmente funcionara en
-   Windows 7, 8, 8.1, 10 y 11).
-   Nota: Si compilas directamente en Windows 7 u 8, instala Node.js
-   version 18 LTS (no 20+). En Windows 10/11 usa Node.js 20 LTS.
-2. Descarga Node.js desde:
+1. Recomendado: usa una PC con Windows 10 u 11 y Node.js 22 LTS
+   (o 20.19+ minimo, requerido por Vite 8 para compilar el proyecto).
+   El instalador Universal .exe generado en ella SI funcionara en
+   Windows 7, 8, 8.1, 10 y 11 sin necesidad de instalar Node.js alli.
+2. Descarga Node.js 22 LTS desde:
      https://nodejs.org
    Ejecuta el instalador dejando todas las opciones por defecto.
 3. Descarga o extrae la carpeta completa del proyecto ChatarraApp en
@@ -61,8 +61,8 @@ PASO 2: GENERAR EL INSTALADOR .EXE (METODO RAPIDO DE 1 CLIC)
 5. Al terminar se abrira automaticamente la carpeta:
      C:\ChatarraApp\release\
    Alli encontraras:
-     - ChatarraApp-Setup-0.0.0-x64.exe   (PC de 64 bits)
-     - ChatarraApp-Setup-0.0.0-ia32.exe  (PC de 32 bits, opcion 1)
+     - ChatarraApp-Setup-1.0.0-x64.exe   (PC de 64 bits)
+     - ChatarraApp-Setup-1.0.0-ia32.exe  (PC de 32 bits, opcion 1)
 
 
 ====================================================================
@@ -70,23 +70,30 @@ PASO 3: METODO MANUAL (SI PREFIERES USAR LA TERMINAL CMD/POWERSHELL)
 ====================================================================
 Abre PowerShell o CMD dentro de C:\ChatarraApp y ejecuta en orden:
 
-  1) Instalar dependencias del proyecto:
-       npm install
-
-  2) Instalar Electron (elige SOLO una linea):
-     - Para Windows 7, 8, 8.1, 10 y 11:
-       npm install --no-save electron@22.3.27 electron-builder@24.13.3
-     - Solo para Windows 10 y 11:
-       npm install --no-save electron electron-builder
-
-  3) Compilar la aplicacion:
+  1) Instalar dependencias web y compilar la app:
+       npm install --legacy-peer-deps
        npm run build
 
-  4) Crear el instalador .exe:
-     - Para Windows 7, 8, 8.1, 10 y 11 (32 y 64 bits):
-       npx electron-builder --config electron-builder.json --win nsis --x64 --ia32
-     - Solo para Windows 10 y 11 (64 bits):
-       npx electron-builder --config electron-builder.json --win nsis --x64
+  2) Preparar la carpeta aislada _electron_build (evita conflictos con
+     dependencias web y reduce el tamano de la app instalada):
+       node scripts\prepare-electron-build.mjs universal
+       (usa "modern" en lugar de "universal" si solo necesitas Win 10/11 x64)
+
+  3) Entrar a _electron_build e instalar Electron:
+       cd _electron_build
+       - Para Windows 7, 8, 8.1, 10 y 11:
+         npm install --no-save --legacy-peer-deps electron@22.3.27 electron-builder@24.13.3
+       - Solo para Windows 10 y 11:
+         npm install --no-save --legacy-peer-deps electron electron-builder
+       cd ..
+
+  4) Generar la configuracion y empaquetar el instalador .exe:
+       node scripts\prepare-electron-build.mjs universal --write-config-only
+       cd _electron_build
+       node_modules\.bin\electron-builder.cmd --config electron-builder.json --win nsis --publish never
+       cd ..
+       (Si falla por winCodeSign sin permisos de Administrador, agrega
+       --no-sign-edit al paso de --write-config-only y repite el comando.)
 
 
 ====================================================================
@@ -123,7 +130,8 @@ El archivo electron/main.cjs ya aplica estas mejoras automaticas:
     por accidente).
   - Sin consultas a la nube ni procesos en segundo plano.
   - Suspension automatica cuando la ventana esta minimizada.
-  - Compresion maxima del instalador NSIS.
+  - Compresion normal del instalador NSIS (evita falta de memoria RAM
+    en PCs antiguas al generar el .exe).
 
 
 ====================================================================
@@ -190,9 +198,14 @@ SOLUCION DE PROBLEMAS FRECUENTES
   la carpeta de instalacion y release\ a las exclusiones de tu
   antivirus si es necesario.
 
-- "Error en npm install / electron-builder":
-  Ejecuta la terminal como Administrador, verifica tu conexion a
-  internet y asegurate de no tener la ruta dentro de OneDrive.
+- "Error en construir-instalador-windows.bat / npm / electron-builder":
+  El script guarda el detalle completo en el archivo:
+    build-windows.log
+  Revisa las ultimas lineas que muestra la ventana (o abre build-windows.log)
+  para ver la causa exacta. Si el error menciona permisos o enlaces simbolicos
+  (winCodeSign), el script reintenta automaticamente en modo compatible;
+  si persiste, verifica tu conexion a internet, asegurate de usar Node.js
+  22 LTS y de no tener la carpeta dentro de OneDrive.
 
 - Alternativa ultra rapida en Windows 10/11 sin compilar .exe:
   Si solo necesitas instalarla en Windows 10/11 con red local o

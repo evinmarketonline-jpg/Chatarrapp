@@ -111,6 +111,9 @@ async function createWindow() {
   // (respalda automaticamente a un puerto libre si 4173 esta ocupado)
   const localUrl = await startLocalServer(4173);
 
+  const iconPath = path.join(__dirname, '..', 'public', 'pwa-512x512.png');
+  const hasIcon = fs.existsSync(iconPath);
+
   mainWindow = new BrowserWindow({
     width: 1180,
     height: 760,
@@ -118,7 +121,7 @@ async function createWindow() {
     minHeight: 560,
     title: 'ChatarraApp',
     backgroundColor: '#0F172A',
-    icon: path.join(__dirname, '..', 'public', 'pwa-512x512.png'),
+    ...(hasIcon ? { icon: iconPath } : {}),
     autoHideMenuBar: true,
     show: false,
     webPreferences: {
