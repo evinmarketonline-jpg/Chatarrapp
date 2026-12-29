@@ -225,17 +225,19 @@ export const AccessGateView: React.FC<AccessGateViewProps> = ({
       <header className="px-4 sm:px-8 py-5 border-b border-slate-800 flex items-center justify-between gap-4">
         <div className="flex items-center gap-3 min-w-0">
           <img
-            src={companyLogo || '/assets/aistudio/image_4743df02_d073585a.jpg'}
+            src={companyLogo || '/assets/aistudio/image_4743df02_8490b180.png'}
             alt={businessName}
-            className={`w-12 h-12 rounded-xl shrink-0 ${
-              companyLogo ? 'object-contain bg-white p-0.5' : 'object-cover bg-[#111723] border border-slate-700'
+            className={`w-12 h-12 rounded-xl object-contain shrink-0 ${
+              companyLogo ? 'bg-white p-0.5' : 'bg-[#0F172A] border border-slate-700 p-0.5'
             }`}
           />
           <div className="min-w-0">
             <div className="font-display text-2xl sm:text-3xl font-bold tracking-tight truncate leading-none">
               {businessName}
             </div>
-            <div className="text-xs text-slate-400 mt-1">Control de perfiles de acceso</div>
+            <div className="text-xs text-slate-400 mt-1">
+              Control de perfiles de acceso · Versión 1.2
+            </div>
           </div>
         </div>
 

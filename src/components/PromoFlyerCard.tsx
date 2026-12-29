@@ -8,7 +8,7 @@ const FLYER_HEIGHT = 1350;
 export const PROMO_PHONE_DISPLAY = '+58 0414-4803062';
 
 export const WHATSAPP_PROMO_TEXT = [
-  '♻️ *ChatarrApp — Compra y Venta de Chatarra y Reciclaje*',
+  '♻️ *ChatarrApp v1.2 — Compra y Venta de Chatarra y Reciclaje*',
   'Control total para tu patio, ¡100% LOCAL y SIN INTERNET!',
   '',
   '✅ *Báscula, compras y ventas rápidas* con tara automática',
@@ -257,7 +257,7 @@ function renderFlyerCanvas(canvas: HTMLCanvasElement, logoImg: HTMLImageElement 
   ctx.restore();
 
   // Top badge
-  const badgeW = 460;
+  const badgeW = 540;
   const badgeH = 42;
   const badgeX = (FLYER_WIDTH - badgeW) / 2;
   const badgeY = 30;
@@ -271,7 +271,7 @@ function renderFlyerCanvas(canvas: HTMLCanvasElement, logoImg: HTMLImageElement 
   ctx.font = '700 18px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('SISTEMA 100% LOCAL · SIN INTERNET', FLYER_WIDTH / 2, badgeY + badgeH / 2 + 1);
+  ctx.fillText('VERSIÓN 1.2 · 100% LOCAL · SIN INTERNET', FLYER_WIDTH / 2, badgeY + badgeH / 2 + 1);
 
   // Attached ChatarrApp logo (auto-trimmed so white "Chatarr" + green "App" pops)
   if (logoImg && logoImg.naturalWidth > 0) {

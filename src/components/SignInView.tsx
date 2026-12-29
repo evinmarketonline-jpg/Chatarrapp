@@ -17,9 +17,9 @@ export const SignInView: React.FC<{ onSignIn: () => void }> = ({ onSignIn }) => 
         <div className="relative h-full flex flex-col justify-end p-6 sm:p-10 lg:p-14 max-w-2xl">
           <div className="flex items-center gap-2.5 mb-4">
             <img
-              src="/assets/aistudio/image_4743df02_d073585a.jpg"
+              src="/assets/aistudio/image_4743df02_8490b180.png"
               alt="ChatarraApp"
-              className="w-12 h-12 rounded-xl object-cover bg-[#111723] border border-slate-700 shrink-0"
+              className="w-12 h-12 rounded-xl object-contain bg-[#0F172A] border border-slate-700 p-0.5 shrink-0"
             />
             <span className="font-display text-3xl font-bold tracking-tight">ChatarraApp</span>
           </div>

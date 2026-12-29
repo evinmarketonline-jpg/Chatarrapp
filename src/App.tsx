@@ -289,10 +289,10 @@ const Shell: React.FC = () => {
         >
           <div className="flex items-center gap-2.5 min-w-0">
             <img
-              src={companyLogo || '/assets/aistudio/image_4743df02_d073585a.jpg'}
+              src={companyLogo || '/assets/aistudio/image_4743df02_8490b180.png'}
               alt={settings?.businessName || 'ChatarraApp'}
-              className={`w-9 h-9 rounded-lg shrink-0 ${
-                companyLogo ? 'object-contain bg-white p-0.5' : 'object-cover bg-[#111723]'
+              className={`w-9 h-9 rounded-lg object-contain shrink-0 ${
+                companyLogo ? 'bg-white p-0.5' : 'bg-[#0F172A] border border-slate-700 p-0.5'
               }`}
             />
             {sidebarExpanded && (
@@ -403,7 +403,7 @@ const Shell: React.FC = () => {
           </button>
           {sidebarExpanded && (
             <div className="text-[11px] text-slate-400 text-center whitespace-nowrap truncate">
-              Modo local · Datos en este equipo
+              Versión 1.2 · Modo local
             </div>
           )}
         </div>

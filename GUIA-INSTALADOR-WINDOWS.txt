@@ -61,8 +61,8 @@ PASO 2: GENERAR EL INSTALADOR .EXE (METODO RAPIDO DE 1 CLIC)
 5. Al terminar se abrira automaticamente la carpeta:
      C:\ChatarraApp\release\
    Alli encontraras:
-     - ChatarraApp-Setup-1.0.0-x64.exe   (PC de 64 bits)
-     - ChatarraApp-Setup-1.0.0-ia32.exe  (PC de 32 bits, opcion 1)
+     - ChatarraApp-Setup-1.2.0-x64.exe   (PC de 64 bits)
+     - ChatarraApp-Setup-1.2.0-ia32.exe  (PC de 32 bits, opcion 1)
 
 
 ====================================================================

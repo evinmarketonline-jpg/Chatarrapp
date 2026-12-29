@@ -92,10 +92,10 @@ export const AboutSystemContent: React.FC<AboutSystemContentProps> = ({
       <section className="rounded-2xl bg-[#0F172A] text-white p-5 sm:p-7 border border-slate-800 flex flex-col sm:flex-row sm:items-center gap-5">
         <div className="flex items-center gap-4 min-w-0 flex-1">
           <img
-            src={companyLogo || '/assets/aistudio/image_4743df02_d073585a.jpg'}
+            src={companyLogo || '/assets/aistudio/image_4743df02_8490b180.png'}
             alt={businessName}
-            className={`w-20 h-20 rounded-2xl shrink-0 ${
-              companyLogo ? 'object-contain bg-white p-1.5' : 'object-cover bg-[#111723] border border-slate-700'
+            className={`w-20 h-20 rounded-2xl object-contain shrink-0 ${
+              companyLogo ? 'bg-white p-1.5' : 'bg-[#0F172A] border border-slate-700 p-1'
             }`}
           />
           <div className="min-w-0">
@@ -106,7 +106,7 @@ export const AboutSystemContent: React.FC<AboutSystemContentProps> = ({
               Sistema local de gestión para reciclaje, báscula, inventario y cierre diario.
             </p>
             <div className="mt-2 inline-flex items-center gap-2 text-xs font-semibold text-emerald-400">
-              <span>Versión 1.0.0</span>
+              <span>Versión 1.2</span>
               <span className="text-slate-600">·</span>
               <span>Operación local en el equipo</span>
             </div>
