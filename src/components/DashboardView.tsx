@@ -8,7 +8,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Building2, ChevronDown, Download, FileSpreadsheet, ImagePlus, Lock, RotateCcw, Save, Trash2, Upload, Users } from 'lucide-react';
+import { Building2, ChevronDown, Download, FileSpreadsheet, ImagePlus, Lock, Printer, RotateCcw, Save, Trash2, Upload, Users } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import {
   formatBs,
@@ -25,8 +25,16 @@ import {
   type ExportPeriod,
 } from '../lib/excelExport';
 import { exportLocalBackup, importLocalBackup } from '../lib/repository';
+import {
+  loadTicketConfig,
+  resetTicketConfig,
+  subscribeTicketConfig,
+  updateTicketConfig,
+  type TicketConfig,
+} from '../lib/ticketConfig';
 import { AccessProfilesManager } from './AccessProfilesManager';
 import { DatabaseResetModal } from './DatabaseResetModal';
+import { TicketConfigPanel } from './TicketConfigPanel';
 import { LIMITS } from '../types/models';
 
 type AdminTab = 'resumen' | 'empresa' | 'perfiles';
@@ -98,6 +106,11 @@ export const DashboardView: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const backupInputRef = useRef<HTMLInputElement>(null);
   const [resetModalOpen, setResetModalOpen] = useState(false);
+  const [ticketConfig, setTicketConfig] = useState<TicketConfig>(() => loadTicketConfig());
+
+  useEffect(() => {
+    return subscribeTicketConfig((next) => setTicketConfig(next));
+  }, []);
 
   const handleExportBackup = () => {
     try {
@@ -483,7 +496,7 @@ export const DashboardView: React.FC = () => {
                 Datos de la empresa y logo
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Esta información aparece en el encabezado de tus recibos térmicos (80mm y 110mm), PDF y barra lateral.
+                Esta información aparece en el encabezado de tus recibos térmicos (58mm, 80mm y 110mm), PDF y barra lateral.
               </p>
             </div>
 
@@ -639,8 +652,33 @@ export const DashboardView: React.FC = () => {
                 </div>
               </div>
               <p className="text-xs text-slate-500 text-center">
-                El logo se imprime en blanco y negro de alto contraste en rollos de 80 mm y 110 mm.
+                El logo se imprime en blanco y negro de alto contraste en rollos de 58 mm, 80 mm y 110 mm.
               </p>
+            </div>
+
+            <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+              <div className="flex items-center gap-2 text-slate-900">
+                <Printer className="w-4 h-4 text-[#C2410C] shrink-0" />
+                <h3 className="font-display text-xl font-bold leading-none">
+                  Configuración del ticket térmico
+                </h3>
+              </div>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Personaliza el ancho predeterminado (58, 80 o 110 mm), márgenes, copias, tamaño de letra, campos visibles y textos del ticket. También puedes cambiarlo al momento de imprimir.
+              </p>
+              <TicketConfigPanel
+                config={ticketConfig}
+                onChange={(patch) => {
+                  setTicketConfig(updateTicketConfig(patch));
+                  showToast('Configuración de ticket guardada.');
+                }}
+                onReset={() => {
+                  setTicketConfig(resetTicketConfig());
+                  showToast('Configuración de ticket restablecida.');
+                }}
+                mode="admin"
+                compact
+              />
             </div>
 
             <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">

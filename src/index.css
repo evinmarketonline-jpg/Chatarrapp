@@ -37,6 +37,9 @@
   body {
     margin: 0 !important;
     padding: 0 !important;
+    width: auto !important;
+    height: auto !important;
+    overflow: visible !important;
     background: #ffffff !important;
     color: #000000 !important;
     -webkit-print-color-adjust: exact;
@@ -45,33 +48,61 @@
   body * {
     visibility: hidden;
   }
-  #printable-receipt,
-  #printable-receipt * {
+  #printable-ticket-stack,
+  #printable-ticket-stack * {
     visibility: visible;
     color: #000000 !important;
   }
-  #printable-receipt {
-    position: fixed;
-    left: 0;
-    top: 0;
+  #printable-ticket-stack {
+    display: block !important;
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    z-index: 99999 !important;
+  }
+  .printable-ticket-copy {
     margin: 0 !important;
     max-width: none !important;
     box-shadow: none !important;
     border: none !important;
     background: #ffffff !important;
     box-sizing: border-box;
+    page-break-inside: avoid;
+    break-inside: avoid;
   }
-  #printable-receipt[data-paper-width='80mm'] {
-    width: 78mm !important;
-    padding: 3mm !important;
-    font-size: 11px !important;
+  .printable-ticket-copy-break {
+    page-break-after: always;
+    break-after: page;
   }
-  #printable-receipt[data-paper-width='110mm'] {
-    width: 106mm !important;
-    padding: 4mm !important;
-    font-size: 12.5px !important;
+  .printable-ticket-copy[data-paper-width='58mm'] {
+    width: 52mm;
+    padding: 2mm;
+    font-size: 9.5px;
+  }
+  .printable-ticket-copy[data-paper-width='80mm'] {
+    width: 76mm;
+    padding: 2mm;
+    font-size: 11px;
+  }
+  .printable-ticket-copy[data-paper-width='110mm'] {
+    width: 104mm;
+    padding: 2mm;
+    font-size: 12.2px;
   }
   .receipt-logo {
-    filter: grayscale(1) contrast(1.35);
+    filter: grayscale(1) contrast(1.4);
   }
+}
+
+.ticket-font-compact {
+  font-size: 0.9em;
+}
+.ticket-font-large {
+  font-size: 1.08em;
+}
+.ticket-logo-bw {
+  filter: grayscale(1) contrast(1.35);
 }

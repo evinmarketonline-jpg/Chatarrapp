@@ -14,7 +14,7 @@ export const WHATSAPP_PROMO_TEXT = [
   '✅ *Báscula, compras y ventas rápidas* con tara automática',
   '✅ *Doble moneda:* Bolívares (Bs) y Dólares ($)',
   '✅ *Precio del dólar fijo* ajustable desde el inicio (se mantiene hasta un nuevo ajuste)',
-  '✅ *Impresión térmica 80 mm y 110 mm* para tu tickera',
+  '✅ *Impresión térmica configurable (58, 80 y 110 mm)* para tu tickera',
   '✅ *Recibos digitales* en PNG, PDF y envío directo por WhatsApp',
   '✅ *Cierre Diario (Z / X)* listo para imprimir y cuadrar tu caja',
   '✅ *Inventario de patio, materiales, clientes, proveedores y gastos*',
@@ -47,8 +47,8 @@ const FLYER_FEATURES: Array<{ title: string; desc: string; accent: string }> = [
     accent: '#10B981',
   },
   {
-    title: 'Impresión Térmica 80 / 110 mm',
-    desc: 'Tickets listos para tickera con margen y corte exacto.',
+    title: 'Impresión 58 / 80 / 110 mm',
+    desc: 'Tickets totalmente configurables en margen, letra y copias.',
     accent: '#EA580C',
   },
   {

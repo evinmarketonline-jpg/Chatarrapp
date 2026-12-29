@@ -6,6 +6,7 @@ import {
   STARTER_MATERIALS,
   toDateObj,
 } from './format';
+import { loadTicketConfig, saveTicketConfig, type TicketConfig } from './ticketConfig';
 import {
   LIMITS,
   type BusinessSettings,
@@ -915,6 +916,7 @@ export interface LocalBackupBundle {
   expenses: Expense[];
   closures: DailyClosure[];
   companyLogo: string | null;
+  ticketConfig?: TicketConfig;
 }
 
 export function exportLocalBackup(): LocalBackupBundle {
@@ -932,6 +934,7 @@ export function exportLocalBackup(): LocalBackupBundle {
     ...snap,
     itemsByTx: readItemsMap(),
     companyLogo,
+    ticketConfig: loadTicketConfig(),
   };
 }
 
@@ -949,6 +952,9 @@ export function importLocalBackup(rawJson: string): void {
   if (Array.isArray(parsed.closures)) writeJson(KEYS.closures, parsed.closures);
   if (typeof parsed.companyLogo === 'string' && parsed.companyLogo.startsWith('data:image/')) {
     window.localStorage.setItem(`chatarraapp_logo_${LOCAL_OWNER_ID}`, parsed.companyLogo);
+  }
+  if (parsed.ticketConfig && typeof parsed.ticketConfig === 'object') {
+    saveTicketConfig(parsed.ticketConfig);
   }
   window.localStorage.setItem(KEYS.seeded, '1');
   emitChange();

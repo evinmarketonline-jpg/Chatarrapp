@@ -44,9 +44,9 @@ const SYSTEM_BENEFITS: Array<{
     icon: DollarSign,
   },
   {
-    title: 'Impresión térmica de 80 mm y 110 mm',
+    title: 'Impresión térmica de 58, 80 y 110 mm',
     description:
-      'Recibos digitales listos para tickera térmica, descarga en imagen PNG o PDF y envío directo por WhatsApp.',
+      'Recibos y cierres totalmente configurables para tickera térmica, descarga en imagen PNG o PDF y envío por WhatsApp.',
     icon: Printer,
   },
   {
