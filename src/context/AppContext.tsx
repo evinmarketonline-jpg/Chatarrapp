@@ -23,11 +23,13 @@ import type {
   BusinessSettings,
   Contact,
   DailyClosure,
+  DisplayCurrency,
   Expense,
   Material,
   Transaction,
   UserProfile,
 } from '../types/models';
+import type { ExchangeRatesMap } from '../lib/format';
 
 export interface LocalUser {
   uid: string;
@@ -79,6 +81,10 @@ interface AppContextValue {
     options: ResetDatabaseOptions
   ) => Promise<{ ok: boolean; error?: string }>;
   seedMaterials: () => Promise<void>;
+  balanceCurrency: DisplayCurrency;
+  hasChosenBalanceCurrency: boolean;
+  setBalanceCurrency: (currency: DisplayCurrency, markChosen?: boolean) => void;
+  currencyRates: ExchangeRatesMap;
   toast: { message: string; tone: 'success' | 'error' } | null;
   showToast: (message: string, tone?: 'success' | 'error') => void;
   clearToast: () => void;
@@ -108,6 +114,27 @@ function readStoredLogo(): string | null {
   }
 }
 
+const BALANCE_CURRENCY_KEY = 'chatarraapp_balance_currency';
+const BALANCE_CURRENCY_CHOSEN_KEY = 'chatarraapp_balance_currency_chosen';
+
+function readStoredBalanceCurrency(): DisplayCurrency {
+  try {
+    const raw = window.localStorage.getItem(BALANCE_CURRENCY_KEY);
+    if (raw === 'BS' || raw === 'USD' || raw === 'EUR' || raw === 'USDT') return raw;
+  } catch {
+    // ignore storage errors
+  }
+  return 'BS';
+}
+
+function readHasChosenBalanceCurrency(): boolean {
+  try {
+    return window.localStorage.getItem(BALANCE_CURRENCY_CHOSEN_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [initialSnap] = useState(() => initializeLocalWorkspace());
 
@@ -118,6 +145,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [expenses, setExpenses] = useState<Expense[]>(initialSnap.expenses);
   const [closures, setClosures] = useState<DailyClosure[]>(initialSnap.closures);
   const [companyLogo, setCompanyLogo] = useState<string | null>(() => readStoredLogo());
+  const [balanceCurrency, setBalanceCurrencyState] = useState<DisplayCurrency>(() =>
+    readStoredBalanceCurrency()
+  );
+  const [hasChosenBalanceCurrency, setHasChosenBalanceCurrency] = useState<boolean>(() =>
+    readHasChosenBalanceCurrency()
+  );
 
   const [accessProfiles, setAccessProfiles] = useState<AccessProfileRecord[]>(() =>
     loadAccessProfiles(LOCAL_OWNER_ID)
@@ -127,6 +160,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
 
   const isAdminProfile = activeAccessProfile?.role === 'admin';
+
+  const currencyRates = useMemo<ExchangeRatesMap>(
+    () => ({
+      usd: settings?.exchangeRateBsPerUsd || 90,
+      eur: settings?.exchangeRateBsPerEur || 0,
+      usdt: settings?.exchangeRateBsPerUsdt || 0,
+    }),
+    [
+      settings?.exchangeRateBsPerUsd,
+      settings?.exchangeRateBsPerEur,
+      settings?.exchangeRateBsPerUsdt,
+    ]
+  );
+
+  const setBalanceCurrency = useCallback((currency: DisplayCurrency, markChosen = true) => {
+    setBalanceCurrencyState(currency);
+    try {
+      window.localStorage.setItem(BALANCE_CURRENCY_KEY, currency);
+      if (markChosen) {
+        window.localStorage.setItem(BALANCE_CURRENCY_CHOSEN_KEY, '1');
+        setHasChosenBalanceCurrency(true);
+      }
+    } catch {
+      if (markChosen) setHasChosenBalanceCurrency(true);
+    }
+  }, []);
 
   const showToast = useCallback((message: string, tone: 'success' | 'error' = 'success') => {
     setToast({ message, tone });
@@ -180,14 +239,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return;
       }
       await updateBusinessSettings(LOCAL_OWNER_ID, patch, settings);
-      const isRateOnly =
-        patch.exchangeRateBsPerUsd !== undefined &&
-        Object.keys(patch).length === 1;
-      showToast(
-        isRateOnly
-          ? `Precio del dólar guardado: Bs ${Number(patch.exchangeRateBsPerUsd).toFixed(2)} / $`
-          : 'Configuración guardada localmente.'
-      );
+      const rateKeys = new Set([
+        'exchangeRateBsPerUsd',
+        'exchangeRateBsPerEur',
+        'exchangeRateBsPerUsdt',
+      ]);
+      const keys = Object.keys(patch);
+      const isRatesOnly = keys.length > 0 && keys.every((k) => rateKeys.has(k));
+      if (isRatesOnly) {
+        const parts: string[] = [];
+        if (patch.exchangeRateBsPerUsd !== undefined) {
+          parts.push(`USD Bs ${Number(patch.exchangeRateBsPerUsd).toFixed(2)}`);
+        }
+        if (patch.exchangeRateBsPerEur !== undefined && Number(patch.exchangeRateBsPerEur) > 0) {
+          parts.push(`EUR Bs ${Number(patch.exchangeRateBsPerEur).toFixed(2)}`);
+        }
+        if (patch.exchangeRateBsPerUsdt !== undefined && Number(patch.exchangeRateBsPerUsdt) > 0) {
+          parts.push(`USDT Bs ${Number(patch.exchangeRateBsPerUsdt).toFixed(2)}`);
+        }
+        showToast(
+          parts.length > 0
+            ? `Tasas guardadas: ${parts.join(' · ')}`
+            : 'Tasas de cambio actualizadas.'
+        );
+      } else {
+        showToast('Configuración guardada localmente.');
+      }
     },
     [settings, activeAccessProfile, showToast]
   );
@@ -442,6 +519,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       adminChangePasscode,
       adminResetDatabase,
       seedMaterials,
+      balanceCurrency,
+      hasChosenBalanceCurrency,
+      setBalanceCurrency,
+      currencyRates,
       toast,
       showToast,
       clearToast,
@@ -470,6 +551,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       adminChangePasscode,
       adminResetDatabase,
       seedMaterials,
+      balanceCurrency,
+      hasChosenBalanceCurrency,
+      setBalanceCurrency,
+      currencyRates,
       toast,
       showToast,
       clearToast,

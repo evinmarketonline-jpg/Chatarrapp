@@ -27,22 +27,110 @@ export function round3(n: number): number {
   return Math.round((n + Number.EPSILON) * 1000) / 1000;
 }
 
+export interface ExchangeRatesMap {
+  usd: number;
+  eur: number;
+  usdt: number;
+}
+
 export function formatUsd(amount: number): string {
-  const value = Number.isFinite(amount) ? amount : 0;
+  const value = round2(Number.isFinite(amount) ? amount : 0);
+  const safe = Object.is(value, -0) ? 0 : value;
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency: 'USD',
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  }).format(value);
+  }).format(safe);
 }
 
 export function formatBs(amount: number): string {
-  const value = Number.isFinite(amount) ? amount : 0;
+  const value = round2(Number.isFinite(amount) ? amount : 0);
+  const safe = Object.is(value, -0) ? 0 : value;
   return `Bs ${new Intl.NumberFormat('es-VE', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  }).format(value)}`;
+  }).format(safe)}`;
+}
+
+export function formatEur(amount: number): string {
+  const value = round2(Number.isFinite(amount) ? amount : 0);
+  const safe = Object.is(value, -0) ? 0 : value;
+  return `€ ${new Intl.NumberFormat('es-VE', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(safe)}`;
+}
+
+export function formatUsdt(amount: number): string {
+  const value = round2(Number.isFinite(amount) ? amount : 0);
+  const safe = Object.is(value, -0) ? 0 : value;
+  return `${new Intl.NumberFormat('es-VE', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(safe)} USDT`;
+}
+
+export function getRateForCurrency(
+  currency: 'BS' | 'USD' | 'EUR' | 'USDT',
+  rates: ExchangeRatesMap
+): number {
+  switch (currency) {
+    case 'BS':
+      return 1;
+    case 'USD':
+      return rates.usd > 0 ? rates.usd : 0;
+    case 'EUR':
+      return rates.eur > 0 ? rates.eur : 0;
+    case 'USDT':
+      return rates.usdt > 0 ? rates.usdt : 0;
+  }
+}
+
+export function convertCurrency(
+  amount: number,
+  from: 'BS' | 'USD' | 'EUR' | 'USDT',
+  to: 'BS' | 'USD' | 'EUR' | 'USDT',
+  rates: ExchangeRatesMap
+): number {
+  const safeAmount = Number.isFinite(amount) ? amount : 0;
+  if (from === to) return round2(safeAmount);
+  const fromRate = getRateForCurrency(from, rates);
+  const toRate = getRateForCurrency(to, rates);
+  if (fromRate <= 0 || toRate <= 0) return 0;
+  const amountBs = from === 'BS' ? safeAmount : safeAmount * fromRate;
+  return to === 'BS' ? round2(amountBs) : round2(amountBs / toRate);
+}
+
+export function formatCurrencyValue(
+  amountBs: number,
+  currency: 'BS' | 'USD' | 'EUR' | 'USDT',
+  rates: ExchangeRatesMap
+): string {
+  if (currency === 'BS') return formatBs(amountBs);
+  const rate = getRateForCurrency(currency, rates);
+  if (rate <= 0) return 'Sin tasa';
+  const converted = amountBs / rate;
+  if (currency === 'USD') return formatUsd(converted);
+  if (currency === 'EUR') return formatEur(converted);
+  return formatUsdt(converted);
+}
+
+export function formatSecondaryEquivalents(
+  amountBs: number,
+  rates: ExchangeRatesMap,
+  options?: { exclude?: 'BS' | 'USD' | 'EUR' | 'USDT'; limit?: number }
+): string {
+  const parts: string[] = [];
+  const order: Array<'USD' | 'EUR' | 'USDT'> = ['USD', 'EUR', 'USDT'];
+  for (const code of order) {
+    if (options?.exclude === code) continue;
+    if (getRateForCurrency(code, rates) > 0) {
+      parts.push(formatCurrencyValue(amountBs, code, rates));
+    }
+    if (options?.limit && parts.length >= options.limit) break;
+  }
+  return parts.join(' · ');
 }
 
 export function formatKg(kg: number): string {

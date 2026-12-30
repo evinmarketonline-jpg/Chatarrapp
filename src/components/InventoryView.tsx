@@ -3,16 +3,28 @@ import { Package, Sparkles } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import {
   formatBs,
+  formatCurrencyValue,
   formatKg,
+  formatSecondaryEquivalents,
   formatTonsOrKg,
-  formatUsd,
   MATERIAL_IMAGES,
   round2,
 } from '../lib/format';
+import { CurrencySwitchBar } from './CurrencySwitchBar';
+import type { RateFocusField } from './ExchangeRatesModal';
 import { MATERIAL_CATEGORIES, type MaterialCategory } from '../types/models';
 
-export const InventoryView: React.FC = () => {
-  const { materials, settings, seedMaterials } = useApp();
+export const InventoryView: React.FC<{ onRequestRate?: (focus: RateFocusField) => void }> = ({
+  onRequestRate,
+}) => {
+  const {
+    materials,
+    settings,
+    seedMaterials,
+    balanceCurrency,
+    setBalanceCurrency,
+    currencyRates,
+  } = useApp();
   const [categoryFilter, setCategoryFilter] = useState<'Todas' | MaterialCategory>('Todas');
   const rate = settings?.exchangeRateBsPerUsd || 90;
 
@@ -31,10 +43,9 @@ export const InventoryView: React.FC = () => {
     }
     return {
       totalKg,
-      totalCostUsd: round2(totalCostUsd),
       totalCostBs: round2(totalCostUsd * rate),
-      totalSaleUsd: round2(totalSaleUsd),
-      potentialProfitUsd: round2(totalSaleUsd - totalCostUsd),
+      totalSaleBs: round2(totalSaleUsd * rate),
+      potentialProfitBs: round2((totalSaleUsd - totalCostUsd) * rate),
     };
   }, [materials, rate]);
 
@@ -74,48 +85,62 @@ export const InventoryView: React.FC = () => {
         <div className="bg-white border border-slate-200 rounded-xl p-4">
           <div className="text-xs font-medium text-slate-500">Capital en inventario (costo)</div>
           <div className="font-mono tabular-nums text-2xl font-bold text-[#C2410C] mt-1">
-            {formatBs(summary.totalCostBs)}
+            {formatCurrencyValue(summary.totalCostBs, balanceCurrency, currencyRates)}
           </div>
-          <div className="text-xs font-mono tabular-nums text-slate-600 mt-1">
-            {formatUsd(summary.totalCostUsd)}
+          <div className="text-[11px] font-mono tabular-nums text-slate-600 mt-1">
+            {balanceCurrency === 'BS'
+              ? formatSecondaryEquivalents(summary.totalCostBs, currencyRates, { limit: 2 })
+              : formatBs(summary.totalCostBs)}
           </div>
         </div>
         <div className="bg-white border border-slate-200 rounded-xl p-4">
           <div className="text-xs font-medium text-slate-500">Valor estimado de venta</div>
           <div className="font-mono tabular-nums text-2xl font-bold text-slate-900 mt-1">
-            {formatBs(summary.totalSaleUsd * rate)}
+            {formatCurrencyValue(summary.totalSaleBs, balanceCurrency, currencyRates)}
           </div>
-          <div className="text-xs font-mono tabular-nums text-slate-600 mt-1">
-            {formatUsd(summary.totalSaleUsd)}
+          <div className="text-[11px] font-mono tabular-nums text-slate-600 mt-1">
+            {balanceCurrency === 'BS'
+              ? formatSecondaryEquivalents(summary.totalSaleBs, currencyRates, { limit: 2 })
+              : formatBs(summary.totalSaleBs)}
           </div>
         </div>
         <div className="bg-white border border-slate-200 rounded-xl p-4">
           <div className="text-xs font-medium text-slate-500">Ganancia proyectada</div>
           <div className="font-mono tabular-nums text-2xl font-bold text-emerald-700 mt-1">
-            {formatBs(summary.potentialProfitUsd * rate)}
+            {formatCurrencyValue(summary.potentialProfitBs, balanceCurrency, currencyRates)}
           </div>
-          <div className="text-xs font-mono tabular-nums text-slate-600 mt-1">
-            {formatUsd(summary.potentialProfitUsd)}
+          <div className="text-[11px] font-mono tabular-nums text-slate-600 mt-1">
+            {balanceCurrency === 'BS'
+              ? formatSecondaryEquivalents(summary.potentialProfitBs, currencyRates, { limit: 2 })
+              : formatBs(summary.potentialProfitBs)}
           </div>
         </div>
       </div>
 
-      {/* Category Filter */}
-      <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg overflow-x-auto w-fit max-w-full">
-        {(['Todas', ...MATERIAL_CATEGORIES] as const).map((cat) => (
-          <button
-            key={cat}
-            type="button"
-            onClick={() => setCategoryFilter(cat)}
-            className={`min-h-[38px] px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap shrink-0 transition-colors ${
-              categoryFilter === cat
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            {cat}
-          </button>
-        ))}
+      {/* Category Filter + Balance Currency Switch */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg overflow-x-auto w-fit max-w-full">
+          {(['Todas', ...MATERIAL_CATEGORIES] as const).map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => setCategoryFilter(cat)}
+              className={`min-h-[38px] px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap shrink-0 transition-colors ${
+                categoryFilter === cat
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
+        <CurrencySwitchBar
+          value={balanceCurrency}
+          rates={currencyRates}
+          onChange={(next) => setBalanceCurrency(next, true)}
+          onMissingRate={(focus) => onRequestRate?.(focus)}
+        />
       </div>
 
       {/* Table */}
@@ -126,16 +151,20 @@ export const InventoryView: React.FC = () => {
               <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
                 <th className="py-3 px-4">Material</th>
                 <th className="py-3 px-4 text-right">Stock actual</th>
-                <th className="py-3 px-4 text-right">Costo prom. (Bs / $)</th>
+                <th className="py-3 px-4 text-right">Costo prom. (Bs)</th>
                 <th className="py-3 px-4 text-right">Valor costo (Bs)</th>
-                <th className="py-3 px-4 text-right">Valor costo ($)</th>
-                <th className="py-3 px-4 text-right">Precio venta (Bs / $)</th>
+                <th className="py-3 px-4 text-right">
+                  Equiv. ({balanceCurrency === 'BS' ? 'USD' : balanceCurrency})
+                </th>
+                <th className="py-3 px-4 text-right">Precio venta (Bs)</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm">
               {filtered.map((mat) => {
-                const costPerKg = mat.avgCostUsd || mat.buyPriceUsd;
-                const valueUsd = round2(mat.stockKg * costPerKg);
+                const costPerKgBs = round2((mat.avgCostUsd || mat.buyPriceUsd) * rate);
+                const valueBs = round2(mat.stockKg * costPerKgBs);
+                const sellPerKgBs = round2(mat.sellPriceUsd * rate);
+                const equivCurrency = balanceCurrency === 'BS' ? 'USD' : balanceCurrency;
                 const imgUrl = mat.imageKey ? MATERIAL_IMAGES[mat.imageKey] : null;
                 return (
                   <tr key={mat.id} className="hover:bg-slate-50">
@@ -159,18 +188,22 @@ export const InventoryView: React.FC = () => {
                       {formatKg(mat.stockKg)}
                     </td>
                     <td className="py-3 px-4 text-right font-mono tabular-nums text-slate-700 whitespace-nowrap">
-                      <div>{formatBs(costPerKg * rate)}</div>
-                      <div className="text-[11px] text-slate-500">{formatUsd(costPerKg)}</div>
+                      <div>{formatBs(costPerKgBs)}</div>
+                      <div className="text-[11px] text-slate-500">
+                        {formatCurrencyValue(costPerKgBs, equivCurrency, currencyRates)}
+                      </div>
                     </td>
                     <td className="py-3 px-4 text-right font-mono tabular-nums font-bold text-[#C2410C] whitespace-nowrap">
-                      {formatBs(valueUsd * rate)}
+                      {formatBs(valueBs)}
                     </td>
                     <td className="py-3 px-4 text-right font-mono tabular-nums text-slate-600 whitespace-nowrap">
-                      {formatUsd(valueUsd)}
+                      {formatCurrencyValue(valueBs, equivCurrency, currencyRates)}
                     </td>
                     <td className="py-3 px-4 text-right font-mono tabular-nums text-emerald-700 font-semibold whitespace-nowrap">
-                      <div>{formatBs(mat.sellPriceUsd * rate)}</div>
-                      <div className="text-[11px] text-slate-500 font-normal">{formatUsd(mat.sellPriceUsd)}</div>
+                      <div>{formatBs(sellPerKgBs)}</div>
+                      <div className="text-[11px] text-slate-500 font-normal">
+                        {formatCurrencyValue(sellPerKgBs, equivCurrency, currencyRates)}
+                      </div>
                     </td>
                   </tr>
                 );

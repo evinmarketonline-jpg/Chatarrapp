@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Banknote,
   BarChart3,
   ClipboardCheck,
   Info,
@@ -32,10 +33,15 @@ import { ContactsView } from './components/ContactsView';
 import { CashExpensesView } from './components/CashExpensesView';
 import { DashboardView } from './components/DashboardView';
 import { AboutSystemView } from './components/AboutSystemView';
+import {
+  ExchangeRatesModal,
+  type ExchangeRatesUpdate,
+  type RateFocusField,
+} from './components/ExchangeRatesModal';
+import { BalanceCurrencyModal } from './components/BalanceCurrencyModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { isDesktopApp, requestCloseApp } from './lib/desktopApp';
-import { formatDateTime } from './lib/format';
 import type { AppSection } from './types/models';
 
 const NAV_ITEMS: Array<{ id: AppSection; label: string; shortLabel: string; icon: React.FC<{ className?: string }> }> = [
@@ -62,14 +68,18 @@ const Shell: React.FC = () => {
     setupOperatorProfile,
     lockAccessProfile,
     saveSettings,
+    balanceCurrency,
+    hasChosenBalanceCurrency,
+    setBalanceCurrency,
+    currencyRates,
     toast,
     clearToast,
   } = useApp();
   const [section, setSection] = useState<AppSection>('bascula');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [rateModalOpen, setRateModalOpen] = useState(false);
-  const [rateDraft, setRateDraft] = useState('');
-  const [savingRate, setSavingRate] = useState(false);
+  const [rateFocus, setRateFocus] = useState<RateFocusField>('usd');
+  const [balanceModalOpen, setBalanceModalOpen] = useState(false);
   const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
   const [appClosed, setAppClosed] = useState(false);
   const [sidebarPinned, setSidebarPinned] = useState<boolean>(() => {
@@ -85,6 +95,8 @@ const Shell: React.FC = () => {
   const sidebarExpanded = sidebarPinned || sidebarHovered;
   const desktopMode = isDesktopApp();
   const currentRate = settings?.exchangeRateBsPerUsd || 90;
+  const currentEurRate = settings?.exchangeRateBsPerEur || 0;
+  const currentUsdtRate = settings?.exchangeRateBsPerUsdt || 0;
 
   useEffect(() => {
     return () => {
@@ -93,6 +105,13 @@ const Shell: React.FC = () => {
       }
     };
   }, []);
+
+  // Ask the user once after unlocking which currency to express balances in
+  useEffect(() => {
+    if (activeAccessProfile && !hasChosenBalanceCurrency && !rateModalOpen) {
+      setBalanceModalOpen(true);
+    }
+  }, [activeAccessProfile, hasChosenBalanceCurrency, rateModalOpen]);
 
   const clearRetractTimer = () => {
     if (retractTimerRef.current !== null) {
@@ -139,8 +158,8 @@ const Shell: React.FC = () => {
     }
   };
 
-  const handleUpdateExchangeRate = async (nextRate: number) => {
-    await saveSettings({ exchangeRateBsPerUsd: nextRate });
+  const handleUpdateExchangeRates = async (rates: ExchangeRatesUpdate) => {
+    await saveSettings(rates);
   };
 
   if (appClosed) {
@@ -155,9 +174,21 @@ const Shell: React.FC = () => {
               Aplicación cerrada
             </h1>
             <p className="text-sm text-slate-300 leading-relaxed">
-              Tu sesión se cerró correctamente. Todos los datos y el precio del dólar (
-              <span className="font-mono font-bold text-white">Bs {currentRate.toFixed(2)} / $</span>
-              ) siguen guardados en este equipo.
+              Tu sesión se cerró correctamente. Todos los datos y las tasas guardadas (
+              <span className="font-mono font-bold text-white">USD {currentRate.toFixed(2)}</span>
+              {currentEurRate > 0 && (
+                <>
+                  {' · '}
+                  <span className="font-mono font-bold text-white">EUR {currentEurRate.toFixed(2)}</span>
+                </>
+              )}
+              {currentUsdtRate > 0 && (
+                <>
+                  {' · '}
+                  <span className="font-mono font-bold text-white">USDT {currentUsdtRate.toFixed(2)}</span>
+                </>
+              )}
+              ) siguen en este equipo.
             </p>
           </div>
           <p className="text-xs text-slate-400">
@@ -183,8 +214,10 @@ const Shell: React.FC = () => {
           companyLogo={companyLogo}
           profiles={accessProfiles}
           exchangeRate={currentRate}
+          exchangeRateEur={currentEurRate}
+          exchangeRateUsdt={currentUsdtRate}
           exchangeRateUpdatedAt={settings?.exchangeRateUpdatedAt}
-          onUpdateExchangeRate={handleUpdateExchangeRate}
+          onUpdateExchangeRates={handleUpdateExchangeRates}
           onRequestExit={() => setExitConfirmOpen(true)}
           onUnlock={unlockAccessProfile}
           onSetupOperator={setupOperatorProfile}
@@ -214,22 +247,9 @@ const Shell: React.FC = () => {
 
   const currentItem = NAV_ITEMS.find((i) => i.id === section) || NAV_ITEMS[0];
 
-  const openRateModal = () => {
-    setRateDraft(String(currentRate));
+  const openRateModal = (focus: RateFocusField = 'usd') => {
+    setRateFocus(focus);
     setRateModalOpen(true);
-  };
-
-  const handleSaveRate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const parsed = parseFloat(rateDraft.trim().replace(',', '.'));
-    if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 1000000) return;
-    setSavingRate(true);
-    try {
-      await handleUpdateExchangeRate(parsed);
-      setRateModalOpen(false);
-    } finally {
-      setSavingRate(false);
-    }
   };
 
   const navigate = (next: AppSection) => {
@@ -253,17 +273,17 @@ const Shell: React.FC = () => {
       case 'recibos':
         return <ReceiptsView />;
       case 'cierre':
-        return <DailyCloseView />;
+        return <DailyCloseView onRequestRate={openRateModal} />;
       case 'inventario':
-        return <InventoryView />;
+        return <InventoryView onRequestRate={openRateModal} />;
       case 'materiales':
-        return <MaterialsView />;
+        return <MaterialsView onRequestRate={openRateModal} />;
       case 'contactos':
         return <ContactsView />;
       case 'caja':
-        return <CashExpensesView />;
+        return <CashExpensesView onRequestRate={openRateModal} />;
       case 'panel':
-        return <DashboardView />;
+        return <DashboardView onRequestRate={openRateModal} />;
       case 'acerca':
         return <AboutSystemView />;
       default:
@@ -439,12 +459,49 @@ const Shell: React.FC = () => {
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={openRateModal}
-              className="min-h-[40px] px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-xs font-mono tabular-nums font-bold text-slate-900 whitespace-nowrap transition-colors"
-              title="Ajustar precio del dólar (fijo hasta nuevo ajuste)"
+              onClick={() => setBalanceModalOpen(true)}
+              className={`min-h-[38px] inline-flex items-center gap-1.5 rounded-lg border px-2.5 text-xs font-bold whitespace-nowrap transition-colors ${
+                balanceCurrency === 'BS'
+                  ? 'bg-orange-50 border-orange-200 text-[#C2410C] hover:bg-orange-100'
+                  : balanceCurrency === 'USD'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+                  : balanceCurrency === 'EUR'
+                  ? 'bg-blue-50 border-blue-200 text-blue-700 hover:bg-blue-100'
+                  : 'bg-teal-50 border-teal-200 text-teal-700 hover:bg-teal-100'
+              }`}
+              title="Elegir en qué moneda expresar los balances"
             >
-              Bs {currentRate.toFixed(2)} / $
+              <Banknote className="w-3.5 h-3.5 shrink-0" />
+              <span>{balanceCurrency === 'BS' ? 'Bs' : balanceCurrency}</span>
             </button>
+            <div className="hidden sm:flex items-center gap-1 rounded-lg bg-slate-100 border border-slate-200 p-0.5">
+              <button
+                type="button"
+                onClick={() => openRateModal('usd')}
+                className="min-h-[34px] px-2.5 py-1 rounded-md hover:bg-white text-xs font-mono tabular-nums font-bold text-slate-900 whitespace-nowrap transition-colors"
+                title="Ajustar tasas: USD, EUR y USDT"
+              >
+                <span className="text-emerald-700">$</span> {currentRate.toFixed(2)}
+              </button>
+              <button
+                type="button"
+                onClick={() => openRateModal('eur')}
+                className="hidden md:inline-flex items-center gap-1 min-h-[34px] px-2 py-1 rounded-md hover:bg-white text-xs font-mono tabular-nums font-bold text-slate-900 whitespace-nowrap transition-colors border-l border-slate-200"
+                title="Ajustar Euro (EUR)"
+              >
+                <span className="text-blue-700">€</span>{' '}
+                {currentEurRate > 0 ? currentEurRate.toFixed(2) : '—'}
+              </button>
+              <button
+                type="button"
+                onClick={() => openRateModal('usdt')}
+                className="hidden lg:inline-flex items-center gap-1 min-h-[34px] px-2 py-1 rounded-md hover:bg-white text-xs font-mono tabular-nums font-bold text-slate-900 whitespace-nowrap transition-colors border-l border-slate-200"
+                title="Ajustar USDT"
+              >
+                <span className="text-teal-700">USDT</span>{' '}
+                {currentUsdtRate > 0 ? currentUsdtRate.toFixed(2) : '—'}
+              </button>
+            </div>
             <div className="hidden sm:block">
               <PWAInstallButton />
             </div>
@@ -598,54 +655,34 @@ const Shell: React.FC = () => {
         </div>
       )}
 
-      {/* Daily Exchange Rate Quick Modal */}
-      {rateModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <form
-            onSubmit={handleSaveRate}
-            className="w-full max-w-xs bg-white rounded-xl border border-slate-200 p-5 space-y-4"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="font-display text-2xl font-bold text-slate-900">Tasa del día</h3>
-              <button
-                type="button"
-                aria-label="Cerrar"
-                onClick={() => setRateModalOpen(false)}
-                className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg hover:bg-slate-100"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Este valor se mantiene fijo en este equipo hasta que hagas un nuevo ajuste.
-              {settings?.exchangeRateUpdatedAt && (
-                <span className="block text-[11px] text-slate-500 mt-1">
-                  Último ajuste: {formatDateTime(settings.exchangeRateUpdatedAt)}
-                </span>
-              )}
-            </p>
-            <label className="block">
-              <span className="text-xs font-semibold text-slate-700">Bolívares por 1 USD (Bs / $)</span>
-              <input
-                type="text"
-                inputMode="decimal"
-                required
-                autoFocus
-                value={rateDraft}
-                onChange={(e) => setRateDraft(e.target.value)}
-                className="mt-1 w-full min-h-[52px] rounded-lg border border-slate-300 px-3 font-mono tabular-nums text-2xl font-bold text-slate-900"
-              />
-            </label>
-            <button
-              type="submit"
-              disabled={savingRate}
-              className="w-full min-h-[46px] rounded-lg bg-[#C2410C] text-sm font-bold text-white hover:bg-orange-800 disabled:opacity-60"
-            >
-              {savingRate ? 'Guardando...' : 'Actualizar tasa'}
-            </button>
-          </form>
-        </div>
-      )}
+      {/* Balance Currency Selector Modal */}
+      <BalanceCurrencyModal
+        open={balanceModalOpen}
+        selected={balanceCurrency}
+        rates={currencyRates}
+        isFirstPrompt={!hasChosenBalanceCurrency}
+        onSelect={(currency) => setBalanceCurrency(currency, true)}
+        onConfigureRate={(focus) => {
+          setBalanceModalOpen(false);
+          openRateModal(focus);
+        }}
+        onClose={() => {
+          setBalanceCurrency(balanceCurrency, true);
+          setBalanceModalOpen(false);
+        }}
+      />
+
+      {/* Exchange Rates Quick Modal (USD, EUR, USDT) */}
+      <ExchangeRatesModal
+        open={rateModalOpen}
+        usdRate={currentRate}
+        eurRate={currentEurRate}
+        usdtRate={currentUsdtRate}
+        updatedAt={settings?.exchangeRateUpdatedAt}
+        initialFocus={rateFocus}
+        onClose={() => setRateModalOpen(false)}
+        onSave={handleUpdateExchangeRates}
+      />
 
       <ExitConfirmModal
         open={exitConfirmOpen}

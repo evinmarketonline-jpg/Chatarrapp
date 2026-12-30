@@ -1,7 +1,17 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowDownRight, ArrowUpRight, Plus, Trash2, Wallet } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { formatBs, formatDateTime, formatUsd, round2, toDateObj } from '../lib/format';
+import {
+  formatBs,
+  formatCurrencyValue,
+  formatDateTime,
+  formatSecondaryEquivalents,
+  formatUsd,
+  round2,
+  toDateObj,
+} from '../lib/format';
+import { CurrencySwitchBar } from './CurrencySwitchBar';
+import type { RateFocusField } from './ExchangeRatesModal';
 import { createExpense, removeExpense } from '../lib/repository';
 import {
   EXPENSE_CATEGORIES,
@@ -11,14 +21,26 @@ import {
   type ExpenseFlowType,
 } from '../types/models';
 
-export const CashExpensesView: React.FC = () => {
-  const { user, settings, transactions, expenses, saveSettings, showToast } = useApp();
+export const CashExpensesView: React.FC<{ onRequestRate?: (focus: RateFocusField) => void }> = ({
+  onRequestRate,
+}) => {
+  const {
+    user,
+    settings,
+    transactions,
+    expenses,
+    saveSettings,
+    balanceCurrency,
+    setBalanceCurrency,
+    currencyRates,
+    showToast,
+  } = useApp();
   const rate = settings?.exchangeRateBsPerUsd || 90;
 
   const [flowType, setFlowType] = useState<ExpenseFlowType>('gasto');
   const [category, setCategory] = useState<ExpenseCategory>('Combustible');
   const [description, setDescription] = useState('');
-  const [currencyPaid, setCurrencyPaid] = useState<CurrencyCode>('USD');
+  const [currencyPaid, setCurrencyPaid] = useState<CurrencyCode>('BS');
   const [amount, setAmount] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -30,47 +52,54 @@ export const CashExpensesView: React.FC = () => {
     const startOfDay = new Date();
     startOfDay.setHours(0, 0, 0, 0);
 
-    let todayExpensesUsd = 0;
-    let todayInflowsUsd = 0;
-    let totalExpensesUsd = 0;
-    let totalInflowsUsd = 0;
-    let totalPurchasesCashUsd = 0;
-    let totalSalesCashUsd = 0;
+    let todayExpensesBs = 0;
+    let todayInflowsBs = 0;
+    let totalExpensesBs = 0;
+    let totalInflowsBs = 0;
+    let totalPurchasesCashBs = 0;
+    let totalSalesCashBs = 0;
 
     for (const e of expenses) {
       const d = toDateObj(e.createdAt);
       const isToday = d >= startOfDay;
+      const eBs =
+        Number.isFinite(e.amountBs) && e.amountBs >= 0
+          ? e.amountBs
+          : e.amountUsd * (e.exchangeRate || rate);
       if (e.flowType === 'gasto') {
-        totalExpensesUsd += e.amountUsd;
-        if (isToday) todayExpensesUsd += e.amountUsd;
+        totalExpensesBs += eBs;
+        if (isToday) todayExpensesBs += eBs;
       } else {
-        totalInflowsUsd += e.amountUsd;
-        if (isToday) todayInflowsUsd += e.amountUsd;
+        totalInflowsBs += eBs;
+        if (isToday) todayInflowsBs += eBs;
       }
     }
 
     for (const tx of transactions) {
       if (tx.status !== 'completada') continue;
+      const txBs =
+        Number.isFinite(tx.totalBs) && tx.totalBs >= 0
+          ? tx.totalBs
+          : tx.totalUsd * (tx.exchangeRate || rate);
       if (tx.type === 'compra') {
-        totalPurchasesCashUsd += tx.totalUsd;
+        totalPurchasesCashBs += txBs;
       } else {
-        totalSalesCashUsd += tx.totalUsd;
+        totalSalesCashBs += txBs;
       }
     }
 
-    const openingUsd = settings?.cashOpeningUsd || 0;
-    const openingBsInUsd = rate > 0 ? (settings?.cashOpeningBs || 0) / rate : 0;
-    const availableUsd = round2(
-      openingUsd + openingBsInUsd + totalInflowsUsd + totalSalesCashUsd - totalPurchasesCashUsd - totalExpensesUsd
+    const openingBs = (settings?.cashOpeningBs || 0) + (settings?.cashOpeningUsd || 0) * rate;
+    const availableBs = round2(
+      openingBs + totalInflowsBs + totalSalesCashBs - totalPurchasesCashBs - totalExpensesBs
     );
 
     return {
-      todayExpensesUsd: round2(todayExpensesUsd),
-      todayInflowsUsd: round2(todayInflowsUsd),
-      availableUsd,
-      availableBs: round2(availableUsd * rate),
-      totalPurchasesCashUsd: round2(totalPurchasesCashUsd),
-      totalExpensesUsd: round2(totalExpensesUsd),
+      todayExpensesBs: round2(todayExpensesBs),
+      todayInflowsBs: round2(todayInflowsBs),
+      availableBs,
+      availableUsd: rate > 0 ? round2(availableBs / rate) : 0,
+      totalPurchasesCashBs: round2(totalPurchasesCashBs),
+      totalExpensesBs: round2(totalExpensesBs),
     };
   }, [expenses, transactions, settings, rate]);
 
@@ -117,6 +146,19 @@ export const CashExpensesView: React.FC = () => {
 
   return (
     <div className="space-y-5">
+      {/* Balance Currency Switch */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs font-medium text-slate-600">
+          Base principal fija en <strong>Bolívares (Bs)</strong> con 2 decimales exactos.
+        </span>
+        <CurrencySwitchBar
+          value={balanceCurrency}
+          rates={currencyRates}
+          onChange={(next) => setBalanceCurrency(next, true)}
+          onMissingRate={(focus) => onRequestRate?.(focus)}
+        />
+      </div>
+
       {/* KPI Row */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-[#0F172A] text-white rounded-xl p-5">
@@ -125,30 +167,36 @@ export const CashExpensesView: React.FC = () => {
             <span>Efectivo estimado en caja</span>
           </div>
           <div className="font-mono tabular-nums text-2xl sm:text-3xl font-bold mt-2 text-white">
-            {formatBs(cashSummary.availableBs)}
+            {formatCurrencyValue(cashSummary.availableBs, balanceCurrency, currencyRates)}
           </div>
-          <div className="font-mono tabular-nums text-sm text-orange-300 mt-1">
-            {formatUsd(cashSummary.availableUsd)}
+          <div className="font-mono tabular-nums text-xs text-orange-300 mt-1">
+            {balanceCurrency === 'BS'
+              ? formatSecondaryEquivalents(cashSummary.availableBs, currencyRates)
+              : formatBs(cashSummary.availableBs)}
           </div>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-xl p-5">
           <div className="text-xs text-slate-500 font-medium">Gastos operativos (hoy)</div>
           <div className="font-mono tabular-nums text-2xl sm:text-3xl font-bold text-red-700 mt-2">
-            {formatBs(cashSummary.todayExpensesUsd * rate)}
+            {formatCurrencyValue(cashSummary.todayExpensesBs, balanceCurrency, currencyRates)}
           </div>
           <div className="font-mono tabular-nums text-xs text-slate-600 mt-1">
-            {formatUsd(cashSummary.todayExpensesUsd)}
+            {balanceCurrency === 'BS'
+              ? formatSecondaryEquivalents(cashSummary.todayExpensesBs, currencyRates)
+              : formatBs(cashSummary.todayExpensesBs)}
           </div>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-xl p-5">
           <div className="text-xs text-slate-500 font-medium">Reposiciones de caja (hoy)</div>
           <div className="font-mono tabular-nums text-2xl sm:text-3xl font-bold text-emerald-700 mt-2">
-            {formatBs(cashSummary.todayInflowsUsd * rate)}
+            {formatCurrencyValue(cashSummary.todayInflowsBs, balanceCurrency, currencyRates)}
           </div>
           <div className="font-mono tabular-nums text-xs text-slate-600 mt-1">
-            {formatUsd(cashSummary.todayInflowsUsd)}
+            {balanceCurrency === 'BS'
+              ? formatSecondaryEquivalents(cashSummary.todayInflowsBs, currencyRates)
+              : formatBs(cashSummary.todayInflowsBs)}
           </div>
         </div>
       </div>
@@ -219,8 +267,8 @@ export const CashExpensesView: React.FC = () => {
                   onChange={(e) => setCurrencyPaid(e.target.value as CurrencyCode)}
                   className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm"
                 >
+                  <option value="BS">Bolívares (Bs) — Principal</option>
                   <option value="USD">Dólares ($)</option>
-                  <option value="BS">Bolívares (Bs)</option>
                 </select>
               </label>
               <label className="block">

@@ -1,7 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { Eye, FileText, Search } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { formatBs, formatDateTime, formatKg, formatUsd } from '../lib/format';
+import {
+  formatBs,
+  formatCurrencyValue,
+  formatDateTime,
+  formatKg,
+} from '../lib/format';
 import { loadTransactionItems, voidTransactionBatch } from '../lib/repository';
 import {
   PAYMENT_METHOD_LABELS,
@@ -11,7 +16,16 @@ import {
 import { ReceiptModal } from './ReceiptModal';
 
 export const ReceiptsView: React.FC = () => {
-  const { user, settings, transactions, materialsMap, showToast } = useApp();
+  const {
+    user,
+    settings,
+    transactions,
+    materialsMap,
+    balanceCurrency,
+    currencyRates,
+    showToast,
+  } = useApp();
+  const secondaryCurrency = balanceCurrency === 'BS' ? 'USD' : balanceCurrency;
   const [filter, setFilter] = useState<'todas' | 'compra' | 'venta' | 'anulada'>('todas');
   const [search, setSearch] = useState('');
   const [openingId, setOpeningId] = useState<string | null>(null);
@@ -107,7 +121,7 @@ export const ReceiptsView: React.FC = () => {
                   <th className="py-3 px-4">Proveedor / Cliente</th>
                   <th className="py-3 px-4 text-right">Peso Neto</th>
                   <th className="py-3 px-4 text-right">Total Bs</th>
-                  <th className="py-3 px-4 text-right">Total USD</th>
+                  <th className="py-3 px-4 text-right">Equiv. {secondaryCurrency}</th>
                   <th className="py-3 px-4 text-right">Acción</th>
                 </tr>
               </thead>
@@ -146,7 +160,7 @@ export const ReceiptsView: React.FC = () => {
                       {formatBs(tx.totalBs)}
                     </td>
                     <td className="py-3 px-4 text-right font-mono tabular-nums text-slate-600 whitespace-nowrap">
-                      {formatUsd(tx.totalUsd)}
+                      {formatCurrencyValue(tx.totalBs, secondaryCurrency, currencyRates)}
                     </td>
                     <td className="py-3 px-4 text-right whitespace-nowrap">
                       <button

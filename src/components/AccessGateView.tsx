@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Coins,
   Delete,
   DollarSign,
+  Euro,
   Eye,
   EyeOff,
   Info,
@@ -9,7 +11,6 @@ import {
   LogOut,
   Pencil,
   Power,
-  Scale,
   ShieldCheck,
   User,
   UserPlus,
@@ -22,6 +23,11 @@ import {
   type AccessProfileRecord,
 } from '../lib/accessProfiles';
 import { AboutSystemContent } from './AboutSystemView';
+import {
+  ExchangeRatesModal,
+  type ExchangeRatesUpdate,
+  type RateFocusField,
+} from './ExchangeRatesModal';
 import { formatDateTime } from '../lib/format';
 import type { DateLike } from '../types/models';
 
@@ -30,8 +36,10 @@ interface AccessGateViewProps {
   companyLogo: string | null;
   profiles: AccessProfileRecord[];
   exchangeRate: number;
+  exchangeRateEur: number;
+  exchangeRateUsdt: number;
   exchangeRateUpdatedAt?: DateLike;
-  onUpdateExchangeRate: (rate: number) => Promise<void>;
+  onUpdateExchangeRates: (rates: ExchangeRatesUpdate) => Promise<void>;
   onRequestExit: () => void;
   onUnlock: (profileId: string, passcode: string) => Promise<{ ok: boolean; error?: string }>;
   onSetupOperator: (
@@ -50,8 +58,10 @@ export const AccessGateView: React.FC<AccessGateViewProps> = ({
   companyLogo,
   profiles,
   exchangeRate,
+  exchangeRateEur,
+  exchangeRateUsdt,
   exchangeRateUpdatedAt,
-  onUpdateExchangeRate,
+  onUpdateExchangeRates,
   onRequestExit,
   onUnlock,
   onSetupOperator,
@@ -61,11 +71,9 @@ export const AccessGateView: React.FC<AccessGateViewProps> = ({
   const [passcode, setPasscode] = useState('');
   const [showPasscode, setShowPasscode] = useState(false);
 
-  // Dollar rate quick-adjust modal state on initial screen
+  // Exchange rates quick-adjust modal state on initial screen
   const [rateModalOpen, setRateModalOpen] = useState(false);
-  const [rateDraft, setRateDraft] = useState('');
-  const [rateError, setRateError] = useState('');
-  const [savingRate, setSavingRate] = useState(false);
+  const [rateFocus, setRateFocus] = useState<RateFocusField>('usd');
   const [aboutOpen, setAboutOpen] = useState(false);
 
   // First-time setup fields for unconfigured operator slot
@@ -124,30 +132,9 @@ export const AccessGateView: React.FC<AccessGateViewProps> = ({
     setError('');
   };
 
-  const openRateModal = () => {
-    setRateDraft(String(exchangeRate));
-    setRateError('');
+  const openRateModal = (focus: RateFocusField = 'usd') => {
+    setRateFocus(focus);
     setRateModalOpen(true);
-  };
-
-  const handleSaveRate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const normalized = rateDraft.trim().replace(',', '.');
-    const parsed = parseFloat(normalized);
-    if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 1000000) {
-      setRateError('Ingresa un valor válido mayor a 0.');
-      return;
-    }
-    setSavingRate(true);
-    setRateError('');
-    try {
-      await onUpdateExchangeRate(parsed);
-      setRateModalOpen(false);
-    } catch {
-      setRateError('No se pudo guardar el precio del dólar.');
-    } finally {
-      setSavingRate(false);
-    }
   };
 
   const handleDigitTap = (digit: string) => {
@@ -279,35 +266,87 @@ export const AccessGateView: React.FC<AccessGateViewProps> = ({
           </p>
         </div>
 
-        {/* Fixed Dollar Rate Control on Initial Screen */}
-        <div className="max-w-md mx-auto">
-          <div className="rounded-2xl bg-slate-800/90 border border-slate-700 p-4 flex items-center justify-between gap-3 shadow-md">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-emerald-600/20 border border-emerald-500/30 flex items-center justify-center shrink-0">
-                <DollarSign className="w-5 h-5 text-emerald-400" />
-              </div>
+        {/* Fixed Exchange Rates (USD, EUR, USDT) on Initial Screen */}
+        <div className="max-w-2xl mx-auto">
+          <div className="rounded-2xl bg-slate-800/90 border border-slate-700 p-4 space-y-3 shadow-md">
+            <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide">
-                  Precio del dólar (fijo)
-                </div>
-                <div className="font-mono tabular-nums text-xl font-bold text-white leading-tight truncate">
-                  Bs {exchangeRate.toFixed(2)} / $
+                <div className="text-[11px] font-semibold text-slate-300 uppercase tracking-wide">
+                  Tasas de cambio del día (fijas)
                 </div>
                 <div className="text-[11px] text-slate-400 truncate mt-0.5">
                   {exchangeRateUpdatedAt
                     ? `Ajustado: ${formatDateTime(exchangeRateUpdatedAt)}`
-                    : 'Se mantiene hasta un nuevo ajuste'}
+                    : 'Se mantienen fijas hasta un nuevo ajuste'}
                 </div>
               </div>
+              <button
+                type="button"
+                onClick={() => openRateModal('usd')}
+                className="min-h-[38px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white inline-flex items-center gap-1.5 shrink-0 transition-colors"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                <span>Ajustar</span>
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={openRateModal}
-              className="min-h-[42px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white inline-flex items-center gap-1.5 shrink-0 transition-colors"
-            >
-              <Pencil className="w-3.5 h-3.5" />
-              <span>Ajustar</span>
-            </button>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <button
+                type="button"
+                onClick={() => openRateModal('usd')}
+                className="rounded-xl bg-slate-900/70 hover:bg-slate-900 border border-slate-700 hover:border-emerald-500/60 p-3 flex items-center gap-3 text-left transition-colors"
+              >
+                <div className="w-9 h-9 rounded-lg bg-emerald-600/20 border border-emerald-500/30 flex items-center justify-center shrink-0">
+                  <DollarSign className="w-4 h-4 text-emerald-400" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[11px] font-semibold text-slate-400">Dólar (USD)</div>
+                  <div className="font-mono tabular-nums text-base font-bold text-white truncate">
+                    Bs {exchangeRate.toFixed(2)}
+                  </div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => openRateModal('eur')}
+                className="rounded-xl bg-slate-900/70 hover:bg-slate-900 border border-slate-700 hover:border-blue-500/60 p-3 flex items-center gap-3 text-left transition-colors"
+              >
+                <div className="w-9 h-9 rounded-lg bg-blue-600/20 border border-blue-500/30 flex items-center justify-center shrink-0">
+                  <Euro className="w-4 h-4 text-blue-400" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[11px] font-semibold text-slate-400">Euro (EUR)</div>
+                  <div
+                    className={`font-mono tabular-nums text-base font-bold truncate ${
+                      exchangeRateEur > 0 ? 'text-white' : 'text-slate-500 text-sm'
+                    }`}
+                  >
+                    {exchangeRateEur > 0 ? `Bs ${exchangeRateEur.toFixed(2)}` : 'Sin ajustar'}
+                  </div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => openRateModal('usdt')}
+                className="rounded-xl bg-slate-900/70 hover:bg-slate-900 border border-slate-700 hover:border-teal-500/60 p-3 flex items-center gap-3 text-left transition-colors"
+              >
+                <div className="w-9 h-9 rounded-lg bg-teal-600/20 border border-teal-500/30 flex items-center justify-center shrink-0">
+                  <Coins className="w-4 h-4 text-teal-400" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[11px] font-semibold text-slate-400">USDT</div>
+                  <div
+                    className={`font-mono tabular-nums text-base font-bold truncate ${
+                      exchangeRateUsdt > 0 ? 'text-white' : 'text-slate-500 text-sm'
+                    }`}
+                  >
+                    {exchangeRateUsdt > 0 ? `Bs ${exchangeRateUsdt.toFixed(2)}` : 'Sin ajustar'}
+                  </div>
+                </div>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -627,80 +666,17 @@ export const AccessGateView: React.FC<AccessGateViewProps> = ({
         </div>
       )}
 
-      {/* Dollar Rate Adjustment Modal */}
-      {rateModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <form
-            onSubmit={handleSaveRate}
-            className="w-full max-w-xs bg-white text-slate-900 rounded-2xl border border-slate-200 shadow-2xl overflow-hidden"
-          >
-            <div className="px-5 py-4 bg-[#0F172A] text-white flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <DollarSign className="w-5 h-5 text-emerald-400" />
-                <h3 className="font-display text-2xl font-bold leading-none">
-                  Ajustar dólar
-                </h3>
-              </div>
-              <button
-                type="button"
-                aria-label="Cerrar"
-                onClick={() => setRateModalOpen(false)}
-                className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg hover:bg-slate-800"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-5 space-y-4">
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Este valor quedará guardado en este equipo y se mantendrá para todas las operaciones hasta que realices un nuevo ajuste.
-              </p>
-
-              <label className="block">
-                <span className="text-xs font-semibold text-slate-700">
-                  Bolívares por 1 USD (Bs / $)
-                </span>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  required
-                  autoFocus
-                  value={rateDraft}
-                  onChange={(e) => {
-                    setRateError('');
-                    setRateDraft(e.target.value);
-                  }}
-                  placeholder="Ej: 90.00"
-                  className="mt-1 w-full min-h-[52px] rounded-xl border border-slate-300 px-3 font-mono tabular-nums text-2xl font-bold text-slate-900 text-center focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                />
-              </label>
-
-              {rateError && (
-                <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs font-semibold text-red-700 text-center">
-                  {rateError}
-                </div>
-              )}
-
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setRateModalOpen(false)}
-                  className="min-h-[46px] rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-100"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingRate}
-                  className="min-h-[46px] rounded-xl bg-emerald-600 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
-                >
-                  {savingRate ? 'Guardando...' : 'Guardar tasa'}
-                </button>
-              </div>
-            </div>
-          </form>
-        </div>
-      )}
+      {/* Exchange Rates Adjustment Modal (USD, EUR, USDT) */}
+      <ExchangeRatesModal
+        open={rateModalOpen}
+        usdRate={exchangeRate}
+        eurRate={exchangeRateEur}
+        usdtRate={exchangeRateUsdt}
+        updatedAt={exchangeRateUpdatedAt}
+        initialFocus={rateFocus}
+        onClose={() => setRateModalOpen(false)}
+        onSave={onUpdateExchangeRates}
+      />
 
       {/* About System Modal */}
       {aboutOpen && (

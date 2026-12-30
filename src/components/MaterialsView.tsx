@@ -1,7 +1,15 @@
 import React, { useState } from 'react';
 import { Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { formatBs, formatKg, formatUsd, MATERIAL_IMAGES } from '../lib/format';
+import {
+  formatBs,
+  formatCurrencyValue,
+  formatKg,
+  MATERIAL_IMAGES,
+  round2,
+} from '../lib/format';
+import { CurrencySwitchBar } from './CurrencySwitchBar';
+import type { RateFocusField } from './ExchangeRatesModal';
 import { removeMaterial, upsertMaterial } from '../lib/repository';
 import {
   LIMITS,
@@ -10,8 +18,19 @@ import {
   type MaterialCategory,
 } from '../types/models';
 
-export const MaterialsView: React.FC = () => {
-  const { user, settings, materials, seedMaterials, showToast } = useApp();
+export const MaterialsView: React.FC<{ onRequestRate?: (focus: RateFocusField) => void }> = ({
+  onRequestRate,
+}) => {
+  const {
+    user,
+    settings,
+    materials,
+    seedMaterials,
+    balanceCurrency,
+    setBalanceCurrency,
+    currencyRates,
+    showToast,
+  } = useApp();
   const rate = settings?.exchangeRateBsPerUsd || 90;
 
   const [editing, setEditing] = useState<Material | null>(null);
@@ -97,10 +116,17 @@ export const MaterialsView: React.FC = () => {
         <div>
           <h2 className="font-display text-2xl font-bold text-slate-900">Catálogo y Precios</h2>
           <p className="text-xs text-slate-500">
-            Precios en Bs y USD por kg (tasa Bs {rate.toFixed(2)} / $)
+            Precios fijos en Bolívares (Bs) exactos con 2 decimales · Tasa USD Bs {rate.toFixed(2)}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <CurrencySwitchBar
+            value={balanceCurrency}
+            rates={currencyRates}
+            onChange={(next) => setBalanceCurrency(next, true)}
+            onMissingRate={(focus) => onRequestRate?.(focus)}
+            label=""
+          />
           {materials.length === 0 && (
             <button
               type="button"
@@ -179,19 +205,27 @@ export const MaterialsView: React.FC = () => {
                   <div>
                     <div className="text-[11px] text-slate-500">Compra / kg</div>
                     <div className="font-mono tabular-nums text-lg font-bold text-[#C2410C]">
-                      {formatBs(mat.buyPriceUsd * rate)}
+                      {formatBs(round2(mat.buyPriceUsd * rate))}
                     </div>
                     <div className="font-mono tabular-nums text-[11px] text-slate-500">
-                      {formatUsd(mat.buyPriceUsd)}
+                      {formatCurrencyValue(
+                        round2(mat.buyPriceUsd * rate),
+                        balanceCurrency === 'BS' ? 'USD' : balanceCurrency,
+                        currencyRates
+                      )}
                     </div>
                   </div>
                   <div>
                     <div className="text-[11px] text-slate-500">Venta / kg</div>
                     <div className="font-mono tabular-nums text-lg font-bold text-emerald-700">
-                      {formatBs(mat.sellPriceUsd * rate)}
+                      {formatBs(round2(mat.sellPriceUsd * rate))}
                     </div>
                     <div className="font-mono tabular-nums text-[11px] text-slate-500">
-                      {formatUsd(mat.sellPriceUsd)}
+                      {formatCurrencyValue(
+                        round2(mat.sellPriceUsd * rate),
+                        balanceCurrency === 'BS' ? 'USD' : balanceCurrency,
+                        currencyRates
+                      )}
                     </div>
                   </div>
                 </div>
@@ -201,7 +235,7 @@ export const MaterialsView: React.FC = () => {
                   <span className="text-right">
                     Margen:{' '}
                     <strong className={margin >= 0 ? 'text-emerald-700' : 'text-red-700'}>
-                      {formatBs(margin * rate)} · {formatUsd(margin)}
+                      {formatBs(margin * rate)} · {formatCurrencyValue(round2(margin * rate), balanceCurrency === 'BS' ? 'USD' : balanceCurrency, currencyRates)}
                     </strong>
                   </span>
                 </div>

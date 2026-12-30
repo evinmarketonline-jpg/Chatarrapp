@@ -62,6 +62,17 @@ export const EXPENSE_CATEGORIES: ExpenseCategory[] = [
 
 export type ExpenseFlowType = 'gasto' | 'ingreso_caja';
 export type CurrencyCode = 'USD' | 'BS';
+export type DisplayCurrency = 'BS' | 'USD' | 'EUR' | 'USDT';
+
+export const DISPLAY_CURRENCY_META: Record<
+  DisplayCurrency,
+  { label: string; shortLabel: string; symbol: string; isPrimary?: boolean }
+> = {
+  BS: { label: 'Bolívares (Bs)', shortLabel: 'Bs', symbol: 'Bs', isPrimary: true },
+  USD: { label: 'Dólar (USD)', shortLabel: 'USD', symbol: '$' },
+  EUR: { label: 'Euro (EUR)', shortLabel: 'EUR', symbol: '€' },
+  USDT: { label: 'USDT', shortLabel: 'USDT', symbol: 'USDT' },
+};
 
 export const LIMITS = {
   displayName: 100,
@@ -94,6 +105,8 @@ export interface BusinessSettings {
   address?: string;
   phone?: string;
   exchangeRateBsPerUsd: number;
+  exchangeRateBsPerEur?: number;
+  exchangeRateBsPerUsdt?: number;
   exchangeRateUpdatedAt?: DateLike;
   cashOpeningUsd: number;
   cashOpeningBs: number;

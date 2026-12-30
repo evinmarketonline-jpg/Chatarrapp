@@ -8,7 +8,16 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { formatBs, formatDateTime, formatKg, formatUsd } from '../lib/format';
+import {
+  formatBs,
+  formatCurrencyValue,
+  formatDateTime,
+  formatKg,
+  formatSecondaryEquivalents,
+  formatUsd,
+} from '../lib/format';
+import { CurrencySwitchBar } from './CurrencySwitchBar';
+import type { RateFocusField } from './ExchangeRatesModal';
 import {
   buildDailyClosureSnapshot,
   getDateKey,
@@ -28,7 +37,9 @@ function formatDisplayDate(dateKey: string): string {
   return `${parts[2]}/${parts[1]}/${parts[0]}`;
 }
 
-export const DailyCloseView: React.FC = () => {
+export const DailyCloseView: React.FC<{ onRequestRate?: (focus: RateFocusField) => void }> = ({
+  onRequestRate,
+}) => {
   const {
     settings,
     transactions,
@@ -36,6 +47,9 @@ export const DailyCloseView: React.FC = () => {
     closures,
     activeAccessProfile,
     isAdminProfile,
+    balanceCurrency,
+    setBalanceCurrency,
+    currencyRates,
     showToast,
   } = useApp();
 
@@ -135,16 +149,24 @@ export const DailyCloseView: React.FC = () => {
           </div>
         </div>
 
-        <label className="flex items-center gap-2 bg-slate-50 border border-slate-300 rounded-lg px-3 min-h-[44px] shrink-0">
-          <Calendar className="w-4 h-4 text-slate-500" />
-          <span className="text-xs font-semibold text-slate-700">Fecha:</span>
-          <input
-            type="date"
-            value={selectedDate}
-            onChange={(e) => setSelectedDate(e.target.value || getDateKey())}
-            className="bg-transparent font-mono text-sm font-bold text-slate-900 focus:outline-none"
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <CurrencySwitchBar
+            value={balanceCurrency}
+            rates={currencyRates}
+            onChange={(next) => setBalanceCurrency(next, true)}
+            onMissingRate={(focus) => onRequestRate?.(focus)}
           />
-        </label>
+          <label className="flex items-center gap-2 bg-slate-50 border border-slate-300 rounded-lg px-3 min-h-[44px] shrink-0">
+            <Calendar className="w-4 h-4 text-slate-500" />
+            <span className="text-xs font-semibold text-slate-700">Fecha:</span>
+            <input
+              type="date"
+              value={selectedDate}
+              onChange={(e) => setSelectedDate(e.target.value || getDateKey())}
+              className="bg-transparent font-mono text-sm font-bold text-slate-900 focus:outline-none"
+            />
+          </label>
+        </div>
       </div>
 
       {existingClosureForDate && (
@@ -171,10 +193,14 @@ export const DailyCloseView: React.FC = () => {
             Compras ({liveSnapshot.purchasesCount})
           </div>
           <div className="font-mono tabular-nums text-xl font-bold text-[#C2410C] mt-1">
-            {formatBs(liveSnapshot.purchasesBs)}
+            {formatCurrencyValue(liveSnapshot.purchasesBs, balanceCurrency, currencyRates)}
           </div>
-          <div className="text-xs font-mono tabular-nums text-slate-500 mt-0.5">
-            {formatUsd(liveSnapshot.purchasesUsd)} · {formatKg(liveSnapshot.purchasesKg)}
+          <div className="text-[11px] font-mono tabular-nums text-slate-500 mt-0.5">
+            {balanceCurrency === 'BS'
+              ? formatSecondaryEquivalents(liveSnapshot.purchasesBs, currencyRates, { limit: 1 })
+              : formatBs(liveSnapshot.purchasesBs)}
+            {' · '}
+            {formatKg(liveSnapshot.purchasesKg)}
           </div>
         </div>
 
@@ -183,10 +209,14 @@ export const DailyCloseView: React.FC = () => {
             Ventas ({liveSnapshot.salesCount})
           </div>
           <div className="font-mono tabular-nums text-xl font-bold text-emerald-700 mt-1">
-            {formatBs(liveSnapshot.salesBs)}
+            {formatCurrencyValue(liveSnapshot.salesBs, balanceCurrency, currencyRates)}
           </div>
-          <div className="text-xs font-mono tabular-nums text-slate-500 mt-0.5">
-            {formatUsd(liveSnapshot.salesUsd)} · {formatKg(liveSnapshot.salesKg)}
+          <div className="text-[11px] font-mono tabular-nums text-slate-500 mt-0.5">
+            {balanceCurrency === 'BS'
+              ? formatSecondaryEquivalents(liveSnapshot.salesBs, currencyRates, { limit: 1 })
+              : formatBs(liveSnapshot.salesBs)}
+            {' · '}
+            {formatKg(liveSnapshot.salesKg)}
           </div>
         </div>
 
@@ -195,10 +225,12 @@ export const DailyCloseView: React.FC = () => {
             Gastos ({liveSnapshot.expensesCount})
           </div>
           <div className="font-mono tabular-nums text-xl font-bold text-slate-900 mt-1">
-            {formatBs(liveSnapshot.expensesBs)}
+            {formatCurrencyValue(liveSnapshot.expensesBs, balanceCurrency, currencyRates)}
           </div>
-          <div className="text-xs font-mono tabular-nums text-slate-500 mt-0.5">
-            {formatUsd(liveSnapshot.expensesUsd)}
+          <div className="text-[11px] font-mono tabular-nums text-slate-500 mt-0.5">
+            {balanceCurrency === 'BS'
+              ? formatSecondaryEquivalents(liveSnapshot.expensesBs, currencyRates, { limit: 2 })
+              : formatBs(liveSnapshot.expensesBs)}
           </div>
         </div>
 
@@ -206,23 +238,27 @@ export const DailyCloseView: React.FC = () => {
           <div className="text-xs font-medium text-slate-500">Ganancia neta</div>
           <div
             className={`font-mono tabular-nums text-xl font-bold mt-1 ${
-              liveSnapshot.netProfitUsd >= 0 ? 'text-emerald-700' : 'text-red-700'
+              liveSnapshot.netProfitBs >= 0 ? 'text-emerald-700' : 'text-red-700'
             }`}
           >
-            {formatBs(liveSnapshot.netProfitBs)}
+            {formatCurrencyValue(liveSnapshot.netProfitBs, balanceCurrency, currencyRates)}
           </div>
-          <div className="text-xs font-mono tabular-nums text-slate-500 mt-0.5">
-            {formatUsd(liveSnapshot.netProfitUsd)}
+          <div className="text-[11px] font-mono tabular-nums text-slate-500 mt-0.5">
+            {balanceCurrency === 'BS'
+              ? formatSecondaryEquivalents(liveSnapshot.netProfitBs, currencyRates, { limit: 2 })
+              : formatBs(liveSnapshot.netProfitBs)}
           </div>
         </div>
 
         <div className="bg-[#0F172A] text-white rounded-xl p-4">
           <div className="text-xs font-medium text-slate-300">Efectivo esperado</div>
           <div className="font-mono tabular-nums text-xl font-bold text-orange-400 mt-1">
-            {formatBs(liveSnapshot.expectedDrawerBs)}
+            {formatCurrencyValue(liveSnapshot.expectedDrawerBs, balanceCurrency, currencyRates)}
           </div>
-          <div className="text-xs font-mono tabular-nums text-slate-300 mt-0.5">
-            {formatUsd(liveSnapshot.expectedDrawerUsd)}
+          <div className="text-[11px] font-mono tabular-nums text-slate-300 mt-0.5">
+            {balanceCurrency === 'BS'
+              ? formatSecondaryEquivalents(liveSnapshot.expectedDrawerBs, currencyRates, { limit: 2 })
+              : formatBs(liveSnapshot.expectedDrawerBs)}
           </div>
         </div>
       </div>

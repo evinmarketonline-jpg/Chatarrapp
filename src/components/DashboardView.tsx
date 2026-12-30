@@ -12,9 +12,11 @@ import { Building2, ChevronDown, Download, FileSpreadsheet, ImagePlus, Lock, Pri
 import { useApp } from '../context/AppContext';
 import {
   formatBs,
+  formatCurrencyValue,
+  formatSecondaryEquivalents,
   formatShortDate,
   formatTonsOrKg,
-  formatUsd,
+  getRateForCurrency,
   round2,
   toDateObj,
 } from '../lib/format';
@@ -33,7 +35,9 @@ import {
   type TicketConfig,
 } from '../lib/ticketConfig';
 import { AccessProfilesManager } from './AccessProfilesManager';
+import { CurrencySwitchBar } from './CurrencySwitchBar';
 import { DatabaseResetModal } from './DatabaseResetModal';
+import type { RateFocusField } from './ExchangeRatesModal';
 import { TicketConfigPanel } from './TicketConfigPanel';
 import { LIMITS } from '../types/models';
 
@@ -78,7 +82,9 @@ function resizeLogoFile(file: File): Promise<string> {
   });
 }
 
-export const DashboardView: React.FC = () => {
+export const DashboardView: React.FC<{ onRequestRate?: (focus: RateFocusField) => void }> = ({
+  onRequestRate,
+}) => {
   const {
     settings,
     transactions,
@@ -89,6 +95,9 @@ export const DashboardView: React.FC = () => {
     activeAccessProfile,
     isAdminProfile,
     adminResetDatabase,
+    balanceCurrency,
+    setBalanceCurrency,
+    currencyRates,
     showToast,
   } = useApp();
   const [tab, setTab] = useState<AdminTab>('resumen');
@@ -135,6 +144,16 @@ export const DashboardView: React.FC = () => {
   const [phone, setPhone] = useState(settings?.phone || '');
   const [address, setAddress] = useState(settings?.address || '');
   const [rateInput, setRateInput] = useState(String(settings?.exchangeRateBsPerUsd || 90));
+  const [eurRateInput, setEurRateInput] = useState(
+    settings?.exchangeRateBsPerEur && settings.exchangeRateBsPerEur > 0
+      ? String(settings.exchangeRateBsPerEur)
+      : ''
+  );
+  const [usdtRateInput, setUsdtRateInput] = useState(
+    settings?.exchangeRateBsPerUsdt && settings.exchangeRateBsPerUsdt > 0
+      ? String(settings.exchangeRateBsPerUsdt)
+      : ''
+  );
   const [savingConfig, setSavingConfig] = useState(false);
   const [processingLogo, setProcessingLogo] = useState(false);
 
@@ -163,24 +182,37 @@ export const DashboardView: React.FC = () => {
     setPhone(settings.phone || '');
     setAddress(settings.address || '');
     setRateInput(String(settings.exchangeRateBsPerUsd || 90));
+    setEurRateInput(
+      settings.exchangeRateBsPerEur && settings.exchangeRateBsPerEur > 0
+        ? String(settings.exchangeRateBsPerEur)
+        : ''
+    );
+    setUsdtRateInput(
+      settings.exchangeRateBsPerUsdt && settings.exchangeRateBsPerUsdt > 0
+        ? String(settings.exchangeRateBsPerUsdt)
+        : ''
+    );
   }, [settings]);
 
   const metrics = useMemo(() => {
     const cutoff = getPeriodCutoff(period);
 
-    let purchasesUsd = 0;
-    let salesUsd = 0;
-    let grossProfitUsd = 0;
+    let purchasesBs = 0;
+    let salesBs = 0;
+    let grossProfitBs = 0;
     let boughtKg = 0;
     let soldKg = 0;
-    let expensesUsd = 0;
+    let expensesBs = 0;
 
-    const bucketMap: Record<string, { label: string; compras: number; ventas: number; gastos: number }> = {};
+    const bucketMap: Record<
+      string,
+      { label: string; comprasBs: number; ventasBs: number; gastosBs: number }
+    > = {};
 
     const ensureBucket = (d: Date) => {
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       if (!bucketMap[key]) {
-        bucketMap[key] = { label: formatShortDate(d), compras: 0, ventas: 0, gastos: 0 };
+        bucketMap[key] = { label: formatShortDate(d), comprasBs: 0, ventasBs: 0, gastosBs: 0 };
       }
       return bucketMap[key];
     };
@@ -190,15 +222,17 @@ export const DashboardView: React.FC = () => {
       const d = toDateObj(tx.createdAt);
       if (d < cutoff) continue;
       const b = ensureBucket(d);
+      const txRate = tx.exchangeRate || rate;
+      const txBs = Number.isFinite(tx.totalBs) && tx.totalBs >= 0 ? tx.totalBs : tx.totalUsd * txRate;
       if (tx.type === 'compra') {
-        purchasesUsd += tx.totalUsd;
+        purchasesBs += txBs;
         boughtKg += tx.totalNetKg;
-        b.compras = round2(b.compras + tx.totalUsd);
+        b.comprasBs = round2(b.comprasBs + txBs);
       } else {
-        salesUsd += tx.totalUsd;
-        grossProfitUsd += tx.profitUsd;
+        salesBs += txBs;
+        grossProfitBs += tx.profitUsd * txRate;
         soldKg += tx.totalNetKg;
-        b.ventas = round2(b.ventas + tx.totalUsd);
+        b.ventasBs = round2(b.ventasBs + txBs);
       }
     }
 
@@ -206,38 +240,56 @@ export const DashboardView: React.FC = () => {
       if (exp.flowType !== 'gasto') continue;
       const d = toDateObj(exp.createdAt);
       if (d < cutoff) continue;
-      expensesUsd += exp.amountUsd;
+      const expBs =
+        Number.isFinite(exp.amountBs) && exp.amountBs >= 0
+          ? exp.amountBs
+          : exp.amountUsd * (exp.exchangeRate || rate);
+      expensesBs += expBs;
       const b = ensureBucket(d);
-      b.gastos = round2(b.gastos + exp.amountUsd);
+      b.gastosBs = round2(b.gastosBs + expBs);
     }
 
-    const netProfitUsd = round2(grossProfitUsd - expensesUsd);
+    const netProfitBs = round2(grossProfitBs - expensesBs);
+    const activeFactor =
+      balanceCurrency === 'BS' ? 1 : getRateForCurrency(balanceCurrency, currencyRates) || 1;
     const chartData = Object.entries(bucketMap)
       .sort(([a], [b]) => a.localeCompare(b))
-      .map(([, val]) => val);
+      .map(([, val]) => ({
+        label: val.label,
+        comprasBs: val.comprasBs,
+        ventasBs: val.ventasBs,
+        gastosBs: val.gastosBs,
+        compras: round2(val.comprasBs / activeFactor),
+        ventas: round2(val.ventasBs / activeFactor),
+        gastos: round2(val.gastosBs / activeFactor),
+      }));
 
     return {
-      purchasesUsd: round2(purchasesUsd),
-      salesUsd: round2(salesUsd),
-      expensesUsd: round2(expensesUsd),
-      grossProfitUsd: round2(grossProfitUsd),
-      netProfitUsd,
+      purchasesBs: round2(purchasesBs),
+      salesBs: round2(salesBs),
+      expensesBs: round2(expensesBs),
+      grossProfitBs: round2(grossProfitBs),
+      netProfitBs,
       boughtKg,
       soldKg,
       chartData,
     };
-  }, [transactions, expenses, period]);
+  }, [transactions, expenses, period, rate, balanceCurrency, currencyRates]);
 
   const handleSaveConfig = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingConfig(true);
     try {
+      const parsedEur = parseFloat(eurRateInput.trim().replace(',', '.'));
+      const parsedUsdt = parseFloat(usdtRateInput.trim().replace(',', '.'));
       await saveSettings({
         businessName: bizName.trim() || 'ChatarraApp',
         rif: rif.trim(),
         phone: phone.trim(),
         address: address.trim(),
-        exchangeRateBsPerUsd: parseFloat(rateInput) || rate,
+        exchangeRateBsPerUsd: parseFloat(rateInput.trim().replace(',', '.')) || rate,
+        exchangeRateBsPerEur: Number.isFinite(parsedEur) && parsedEur >= 0 ? parsedEur : 0,
+        exchangeRateBsPerUsdt: Number.isFinite(parsedUsdt) && parsedUsdt >= 0 ? parsedUsdt : 0,
       });
     } finally {
       setSavingConfig(false);
@@ -331,6 +383,12 @@ export const DashboardView: React.FC = () => {
 
         {tab === 'resumen' && (
           <div className="flex flex-wrap items-center gap-2">
+            <CurrencySwitchBar
+              value={balanceCurrency}
+              rates={currencyRates}
+              onChange={(next) => setBalanceCurrency(next, true)}
+              onMissingRate={(focus) => onRequestRate?.(focus)}
+            />
             <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg">
               {([
                 ['hoy', 'Hoy'],
@@ -404,41 +462,53 @@ export const DashboardView: React.FC = () => {
             <div className="bg-white border border-slate-200 rounded-xl p-4">
               <div className="text-xs font-medium text-slate-500">Invertido en compras</div>
               <div className="font-mono tabular-nums text-2xl font-bold text-[#C2410C] mt-1">
-                {formatBs(metrics.purchasesUsd * rate)}
+                {formatCurrencyValue(metrics.purchasesBs, balanceCurrency, currencyRates)}
               </div>
-              <div className="text-xs font-mono tabular-nums text-slate-500 mt-1">
-                {formatUsd(metrics.purchasesUsd)} · {formatTonsOrKg(metrics.boughtKg)}
+              <div className="text-[11px] font-mono tabular-nums text-slate-500 mt-1">
+                {balanceCurrency === 'BS'
+                  ? formatSecondaryEquivalents(metrics.purchasesBs, currencyRates)
+                  : formatBs(metrics.purchasesBs)}
+                {' · '}
+                {formatTonsOrKg(metrics.boughtKg)}
               </div>
             </div>
             <div className="bg-white border border-slate-200 rounded-xl p-4">
               <div className="text-xs font-medium text-slate-500">Total vendido</div>
               <div className="font-mono tabular-nums text-2xl font-bold text-emerald-700 mt-1">
-                {formatBs(metrics.salesUsd * rate)}
+                {formatCurrencyValue(metrics.salesBs, balanceCurrency, currencyRates)}
               </div>
-              <div className="text-xs font-mono tabular-nums text-slate-500 mt-1">
-                {formatUsd(metrics.salesUsd)} · {formatTonsOrKg(metrics.soldKg)}
+              <div className="text-[11px] font-mono tabular-nums text-slate-500 mt-1">
+                {balanceCurrency === 'BS'
+                  ? formatSecondaryEquivalents(metrics.salesBs, currencyRates)
+                  : formatBs(metrics.salesBs)}
+                {' · '}
+                {formatTonsOrKg(metrics.soldKg)}
               </div>
             </div>
             <div className="bg-white border border-slate-200 rounded-xl p-4">
               <div className="text-xs font-medium text-slate-500">Gastos operativos</div>
               <div className="font-mono tabular-nums text-2xl font-bold text-slate-900 mt-1">
-                {formatBs(metrics.expensesUsd * rate)}
+                {formatCurrencyValue(metrics.expensesBs, balanceCurrency, currencyRates)}
               </div>
-              <div className="text-xs font-mono tabular-nums text-slate-500 mt-1">
-                {formatUsd(metrics.expensesUsd)}
+              <div className="text-[11px] font-mono tabular-nums text-slate-500 mt-1">
+                {balanceCurrency === 'BS'
+                  ? formatSecondaryEquivalents(metrics.expensesBs, currencyRates)
+                  : formatBs(metrics.expensesBs)}
               </div>
             </div>
             <div className="bg-[#0F172A] text-white rounded-xl p-4">
               <div className="text-xs font-medium text-slate-300">Ganancia neta real</div>
               <div
                 className={`font-mono tabular-nums text-2xl font-bold mt-1 ${
-                  metrics.netProfitUsd >= 0 ? 'text-emerald-400' : 'text-red-400'
+                  metrics.netProfitBs >= 0 ? 'text-emerald-400' : 'text-red-400'
                 }`}
               >
-                {formatBs(metrics.netProfitUsd * rate)}
+                {formatCurrencyValue(metrics.netProfitBs, balanceCurrency, currencyRates)}
               </div>
-              <div className="text-xs font-mono tabular-nums text-slate-300 mt-1">
-                {formatUsd(metrics.netProfitUsd)}
+              <div className="text-[11px] font-mono tabular-nums text-slate-300 mt-1">
+                {balanceCurrency === 'BS'
+                  ? formatSecondaryEquivalents(metrics.netProfitBs, currencyRates)
+                  : formatBs(metrics.netProfitBs)}
               </div>
             </div>
           </div>
@@ -446,7 +516,7 @@ export const DashboardView: React.FC = () => {
           {/* Chart */}
           <div className="bg-white border border-slate-200 rounded-xl p-5">
             <h3 className="font-display text-2xl font-bold text-slate-900 mb-4">
-              Movimiento diario (USD base · tooltip Bs / $)
+              Movimiento diario ({balanceCurrency === 'BS' ? 'Bolívares — Base principal' : `${balanceCurrency} · Base Bs`})
             </h3>
             {metrics.chartData.length === 0 ? (
               <div className="h-[280px] flex items-center justify-center text-sm text-slate-500 border border-dashed border-slate-200 rounded-lg">
@@ -461,8 +531,17 @@ export const DashboardView: React.FC = () => {
                     <YAxis tick={{ fontSize: 12, fill: '#475569' }} />
                     <Tooltip
                       formatter={(value) => {
-                        const usd = Number(value ?? 0);
-                        return `${formatBs(usd * rate)} (${formatUsd(usd)})`;
+                        const amount = Number(value ?? 0);
+                        const factor =
+                          balanceCurrency === 'BS'
+                            ? 1
+                            : getRateForCurrency(balanceCurrency, currencyRates) || 1;
+                        const bsVal = amount * factor;
+                        if (balanceCurrency === 'BS') {
+                          const eq = formatSecondaryEquivalents(bsVal, currencyRates, { limit: 2 });
+                          return eq ? `${formatBs(bsVal)} (${eq})` : formatBs(bsVal);
+                        }
+                        return `${formatCurrencyValue(bsVal, balanceCurrency, currencyRates)} (${formatBs(bsVal)})`;
                       }}
                       contentStyle={{
                         backgroundColor: '#0F172A',
@@ -597,18 +676,42 @@ export const DashboardView: React.FC = () => {
                   className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm"
                 />
               </label>
-              <label className="block">
-                <span className="text-xs font-semibold text-slate-700">Tasa del día (Bs / $) *</span>
-                <input
-                  type="number"
-                  step="any"
-                  min="0.01"
-                  required
-                  value={rateInput}
-                  onChange={(e) => setRateInput(e.target.value)}
-                  className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 font-mono font-bold text-sm"
-                />
-              </label>
+              <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                <label className="block">
+                  <span className="text-xs font-semibold text-slate-700">Dólar — USD (Bs / $) *</span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    required
+                    value={rateInput}
+                    onChange={(e) => setRateInput(e.target.value)}
+                    placeholder="Ej: 90.00"
+                    className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 font-mono font-bold text-sm"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-semibold text-slate-700">Euro — EUR (Bs / €)</span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={eurRateInput}
+                    onChange={(e) => setEurRateInput(e.target.value)}
+                    placeholder="Opcional"
+                    className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 font-mono font-bold text-sm"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-semibold text-slate-700">USDT (Bs / USDT)</span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={usdtRateInput}
+                    onChange={(e) => setUsdtRateInput(e.target.value)}
+                    placeholder="Opcional"
+                    className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 font-mono font-bold text-sm"
+                  />
+                </label>
+              </div>
             </div>
 
             <button
@@ -647,8 +750,22 @@ export const DashboardView: React.FC = () => {
                 {phone.trim() && (
                   <div className="text-[11px] text-slate-700">Tel: {phone.trim()}</div>
                 )}
-                <div className="mt-3 pt-2.5 border-t border-dashed border-slate-300 text-[11px] font-mono text-slate-600">
-                  Tasa: Bs {(parseFloat(rateInput) || rate).toFixed(2)} / $
+                <div className="mt-3 pt-2.5 border-t border-dashed border-slate-300 text-[11px] font-mono text-slate-600 space-y-0.5">
+                  <div>
+                    USD: Bs {(parseFloat(rateInput.replace(',', '.')) || rate).toFixed(2)} / $
+                  </div>
+                  {(parseFloat(eurRateInput.replace(',', '.')) > 0 ||
+                    parseFloat(usdtRateInput.replace(',', '.')) > 0) && (
+                    <div className="text-[10px] text-slate-500">
+                      {parseFloat(eurRateInput.replace(',', '.')) > 0 &&
+                        `EUR: Bs ${parseFloat(eurRateInput.replace(',', '.')).toFixed(2)}`}
+                      {parseFloat(eurRateInput.replace(',', '.')) > 0 &&
+                        parseFloat(usdtRateInput.replace(',', '.')) > 0 &&
+                        ' · '}
+                      {parseFloat(usdtRateInput.replace(',', '.')) > 0 &&
+                        `USDT: Bs ${parseFloat(usdtRateInput.replace(',', '.')).toFixed(2)}`}
+                    </div>
+                  )}
                 </div>
               </div>
               <p className="text-xs text-slate-500 text-center">

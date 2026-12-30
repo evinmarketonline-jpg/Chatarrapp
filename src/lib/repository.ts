@@ -103,6 +103,8 @@ export function createDefaultSettings(): BusinessSettings {
     address: '',
     phone: '',
     exchangeRateBsPerUsd: 90,
+    exchangeRateBsPerEur: 0,
+    exchangeRateBsPerUsdt: 0,
     cashOpeningUsd: 0,
     cashOpeningBs: 0,
     nextReceiptNumber: 1,
@@ -202,6 +204,8 @@ export async function updateBusinessSettings(
       | 'address'
       | 'phone'
       | 'exchangeRateBsPerUsd'
+      | 'exchangeRateBsPerEur'
+      | 'exchangeRateBsPerUsdt'
       | 'cashOpeningUsd'
       | 'cashOpeningBs'
       | 'nextReceiptNumber'
@@ -219,8 +223,30 @@ export async function updateBusinessSettings(
     0.01,
     Math.min(1000000, Number.isFinite(nextRate) ? round2(nextRate) : current.exchangeRateBsPerUsd)
   );
+
+  const rawEur =
+    patch.exchangeRateBsPerEur !== undefined
+      ? Number(patch.exchangeRateBsPerEur)
+      : (current.exchangeRateBsPerEur ?? 0);
+  const clampedEur = Math.max(
+    0,
+    Math.min(1000000, Number.isFinite(rawEur) ? round2(rawEur) : (current.exchangeRateBsPerEur ?? 0))
+  );
+
+  const rawUsdt =
+    patch.exchangeRateBsPerUsdt !== undefined
+      ? Number(patch.exchangeRateBsPerUsdt)
+      : (current.exchangeRateBsPerUsdt ?? 0);
+  const clampedUsdt = Math.max(
+    0,
+    Math.min(1000000, Number.isFinite(rawUsdt) ? round2(rawUsdt) : (current.exchangeRateBsPerUsdt ?? 0))
+  );
+
   const nowIso = new Date().toISOString();
-  const rateWasAdjusted = patch.exchangeRateBsPerUsd !== undefined;
+  const rateWasAdjusted =
+    patch.exchangeRateBsPerUsd !== undefined ||
+    patch.exchangeRateBsPerEur !== undefined ||
+    patch.exchangeRateBsPerUsdt !== undefined;
 
   const updated: BusinessSettings = {
     ...current,
@@ -231,6 +257,8 @@ export async function updateBusinessSettings(
     address: (patch.address ?? current.address ?? '').trim().slice(0, LIMITS.address),
     phone: (patch.phone ?? current.phone ?? '').trim().slice(0, LIMITS.phone),
     exchangeRateBsPerUsd: clampedRate,
+    exchangeRateBsPerEur: clampedEur,
+    exchangeRateBsPerUsdt: clampedUsdt,
     exchangeRateUpdatedAt: rateWasAdjusted ? nowIso : current.exchangeRateUpdatedAt,
     cashOpeningUsd: Math.max(0, round2(Number(patch.cashOpeningUsd ?? current.cashOpeningUsd) || 0)),
     cashOpeningBs: Math.max(0, round2(Number(patch.cashOpeningBs ?? current.cashOpeningBs) || 0)),
@@ -977,6 +1005,8 @@ export function resetLocalDatabase(options: ResetDatabaseOptions): void {
         address: current.address || '',
         phone: current.phone || '',
         exchangeRateBsPerUsd: current.exchangeRateBsPerUsd || defaults.exchangeRateBsPerUsd,
+        exchangeRateBsPerEur: current.exchangeRateBsPerEur ?? 0,
+        exchangeRateBsPerUsdt: current.exchangeRateBsPerUsdt ?? 0,
         exchangeRateUpdatedAt: current.exchangeRateUpdatedAt,
         cashOpeningUsd: 0,
         cashOpeningBs: 0,
