@@ -12,9 +12,9 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import {
+  formatBs,
   formatDateTime,
   formatKg,
-  formatUsd,
   round2,
   round3,
   sanitizePhoneForWhatsApp,
@@ -25,7 +25,7 @@ import { LIMITS, type Contact, type ContactType } from '../types/models';
 interface ContactStats {
   txCount: number;
   totalKg: number;
-  totalUsd: number;
+  totalBs: number;
 }
 
 export const ContactsView: React.FC = () => {
@@ -52,11 +52,11 @@ export const ContactsView: React.FC = () => {
     for (const tx of transactions) {
       if (tx.status !== 'completada' || !tx.contactId) continue;
       if (!map[tx.contactId]) {
-        map[tx.contactId] = { txCount: 0, totalKg: 0, totalUsd: 0 };
+        map[tx.contactId] = { txCount: 0, totalKg: 0, totalBs: 0 };
       }
       map[tx.contactId].txCount += 1;
       map[tx.contactId].totalKg = round3(map[tx.contactId].totalKg + tx.totalNetKg);
-      map[tx.contactId].totalUsd = round2(map[tx.contactId].totalUsd + tx.totalUsd);
+      map[tx.contactId].totalBs = round2(map[tx.contactId].totalBs + (tx.totalBs || 0));
     }
     return map;
   }, [transactions]);
@@ -320,7 +320,7 @@ export const ContactsView: React.FC = () => {
                       <span>
                         {stats.txCount} {stats.txCount === 1 ? 'boleta' : 'boletas'} · {formatKg(stats.totalKg)}
                       </span>
-                      <span className="font-bold text-slate-900">{formatUsd(stats.totalUsd)}</span>
+                      <span className="font-bold text-slate-900">{formatBs(stats.totalBs)}</span>
                     </div>
                   )}
                 </div>
@@ -560,7 +560,7 @@ export const ContactsView: React.FC = () => {
                       <div className="text-xs text-slate-500">{formatDateTime(tx.createdAt)}</div>
                     </div>
                     <div className="text-right font-mono tabular-nums">
-                      <div className="text-sm font-bold text-slate-900">{formatUsd(tx.totalUsd)}</div>
+                      <div className="text-sm font-bold text-slate-900">{formatBs(tx.totalBs)}</div>
                       <div className="text-xs text-slate-500">{formatKg(tx.totalNetKg)}</div>
                     </div>
                   </div>

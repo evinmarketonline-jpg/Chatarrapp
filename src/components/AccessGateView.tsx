@@ -223,7 +223,7 @@ export const AccessGateView: React.FC<AccessGateViewProps> = ({
               {businessName}
             </div>
             <div className="text-xs text-slate-400 mt-1">
-              Control de perfiles de acceso · Versión 1.2
+              Control de perfiles de acceso · Versión 1.3
             </div>
           </div>
         </div>

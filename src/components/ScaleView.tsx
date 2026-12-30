@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Calculator,
   CheckCircle2,
   Plus,
   Receipt,
@@ -15,6 +16,9 @@ import {
   formatCurrencyValue,
   formatKg,
   formatSecondaryEquivalents,
+  getMaterialAvgCostBs,
+  getMaterialBuyPriceBs,
+  getMaterialSellPriceBs,
   getRateForCurrency,
   MATERIAL_IMAGES,
   round2,
@@ -72,7 +76,10 @@ export const ScaleView: React.FC<{
   const [grossStr, setGrossStr] = useState<string>('');
   const [tareStr, setTareStr] = useState<string>('0');
   const [customPriceStr, setCustomPriceStr] = useState<string>('');
-  const [priceCurrency, setPriceCurrency] = useState<DisplayCurrency>('BS');
+  const [showPriceCalc, setShowPriceCalc] = useState<boolean>(false);
+  const [calcCurrency, setCalcCurrency] = useState<Exclude<DisplayCurrency, 'BS'>>('USD');
+  const [calcAmountStr, setCalcAmountStr] = useState<string>('');
+  const [showTicketEquiv, setShowTicketEquiv] = useState<boolean>(false);
   const [lines, setLines] = useState<DraftLineItem[]>([]);
 
   const [contactId, setContactId] = useState<string>('');
@@ -114,48 +121,68 @@ export const ScaleView: React.FC<{
     [activeRate, currencyRates.eur, currencyRates.usdt]
   );
 
+  const showSecondary = balanceCurrency !== 'BS' || showTicketEquiv;
   const secondaryEquivCurrency = balanceCurrency === 'BS' ? 'USD' : balanceCurrency;
 
-  const unitPriceUsd = useMemo(() => {
+  const baseMaterialPriceBs = useMemo(() => {
+    if (!selectedMaterial) return 0;
+    return isPurchase
+      ? getMaterialBuyPriceBs(selectedMaterial, activeRate)
+      : getMaterialSellPriceBs(selectedMaterial, activeRate);
+  }, [selectedMaterial, isPurchase, activeRate]);
+
+  const unitPriceBs = useMemo(() => {
     if (customPriceStr.trim() !== '') {
       const parsed = parseFloat(customPriceStr.trim().replace(',', '.'));
       if (Number.isFinite(parsed) && parsed >= 0) {
-        if (priceCurrency === 'USD') return parsed;
-        if (priceCurrency === 'BS') return activeRate > 0 ? parsed / activeRate : 0;
-        const srcRate = getRateForCurrency(priceCurrency, effectiveRates);
-        if (srcRate > 0 && activeRate > 0) return (parsed * srcRate) / activeRate;
-        return 0;
+        return round2(parsed);
       }
     }
-    if (!selectedMaterial) return 0;
-    return isPurchase ? selectedMaterial.buyPriceUsd : selectedMaterial.sellPriceUsd;
-  }, [customPriceStr, priceCurrency, activeRate, effectiveRates, selectedMaterial, isPurchase]);
+    return baseMaterialPriceBs;
+  }, [customPriceStr, baseMaterialPriceBs]);
 
-  const unitPriceBs = round2(unitPriceUsd * activeRate);
-  const linePreviewUsd = round2(netKg * unitPriceUsd);
-  const linePreviewBs = round2(linePreviewUsd * activeRate);
+  const unitPriceUsd = activeRate > 0 ? round2(unitPriceBs / activeRate) : 0;
+  const linePreviewBs = round2(netKg * unitPriceBs);
 
   const totals = useMemo(() => {
     let totalKg = 0;
-    let totalUsd = 0;
-    let totalCostUsd = 0;
+    let totalBs = 0;
+    let totalCostBs = 0;
     for (const line of lines) {
       totalKg += line.netKg;
-      const sub = round2(line.netKg * line.unitPriceUsd);
-      totalUsd += sub;
-      totalCostUsd += round2(line.netKg * (isPurchase ? line.unitPriceUsd : line.unitCostUsd));
+      const lineUnitBs =
+        typeof line.unitPriceBs === 'number' && Number.isFinite(line.unitPriceBs)
+          ? line.unitPriceBs
+          : round2(line.unitPriceUsd * activeRate);
+      const lineCostUnitBs = isPurchase
+        ? lineUnitBs
+        : typeof line.unitCostBs === 'number' && Number.isFinite(line.unitCostBs)
+        ? line.unitCostBs
+        : round2(line.unitCostUsd * activeRate);
+      totalBs += round2(line.netKg * lineUnitBs);
+      totalCostBs += round2(line.netKg * lineCostUnitBs);
     }
     totalKg = round3(totalKg);
-    totalUsd = round2(totalUsd);
-    totalCostUsd = round2(totalCostUsd);
-    const totalBs = round2(totalUsd * activeRate);
-    const profitUsd = isPurchase ? 0 : round2(totalUsd - totalCostUsd);
-    return { totalKg, totalUsd, totalBs, totalCostUsd, profitUsd };
+    totalBs = round2(totalBs);
+    totalCostBs = round2(totalCostBs);
+    const totalUsd = activeRate > 0 ? round2(totalBs / activeRate) : 0;
+    const profitBs = isPurchase ? 0 : round2(totalBs - totalCostBs);
+    return { totalKg, totalBs, totalUsd, totalCostBs, profitBs };
   }, [lines, activeRate, isPurchase]);
+
+  const handleApplyUnitPriceCalc = () => {
+    const srcRate = getRateForCurrency(calcCurrency, effectiveRates);
+    const parsed = parseFloat(calcAmountStr.trim().replace(',', '.'));
+    if (srcRate <= 0 || !Number.isFinite(parsed) || parsed < 0) return;
+    setCustomPriceStr(round2(parsed * srcRate).toFixed(2));
+    setCalcAmountStr('');
+    setShowPriceCalc(false);
+  };
 
   const handleSelectMaterial = (matId: string) => {
     setSelectedMatId(matId);
     setCustomPriceStr('');
+    setShowPriceCalc(false);
     setFormError(null);
   };
 
@@ -209,6 +236,8 @@ export const ScaleView: React.FC<{
       grossKg: round3(grossKg),
       tareKg: round3(tareKg),
       netKg,
+      unitPriceBs: round2(unitPriceBs),
+      unitCostBs: getMaterialAvgCostBs(selectedMaterial, activeRate),
       unitPriceUsd: round2(unitPriceUsd),
       unitCostUsd: selectedMaterial.avgCostUsd,
     };
@@ -363,15 +392,16 @@ export const ScaleView: React.FC<{
               1. Selecciona el material
             </h2>
             <span className="text-xs text-slate-500">
-              {isPurchase ? 'Precio compra (Bs / $ por kg)' : 'Precio venta (Bs / $ por kg) · Stock'}
+              {isPurchase ? 'Precio compra (Bs/kg)' : 'Precio venta (Bs/kg) · Stock'}
             </span>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
             {activeMaterials.map((mat) => {
               const selected = mat.id === selectedMatId;
-              const price = isPurchase ? mat.buyPriceUsd : mat.sellPriceUsd;
-              const priceBs = price * activeRate;
+              const priceBs = isPurchase
+                ? getMaterialBuyPriceBs(mat, activeRate)
+                : getMaterialSellPriceBs(mat, activeRate);
               const imgUrl = mat.imageKey ? MATERIAL_IMAGES[mat.imageKey] : null;
               return (
                 <button
@@ -399,16 +429,22 @@ export const ScaleView: React.FC<{
                     <div className={selected ? 'text-orange-300 font-bold' : 'text-[#C2410C] font-bold'}>
                       {formatBs(priceBs)}/kg
                     </div>
-                    <div className="flex items-baseline justify-between gap-1 text-[11px]">
-                      <span className={selected ? 'text-slate-300' : 'text-slate-500'}>
-                        {formatCurrencyValue(priceBs, secondaryEquivCurrency, effectiveRates)}/kg
-                      </span>
-                      {!isPurchase && (
-                        <span className={selected ? 'text-slate-300' : 'text-slate-500'}>
-                          {formatKg(mat.stockKg)}
-                        </span>
-                      )}
-                    </div>
+                    {(showSecondary || !isPurchase) && (
+                      <div className="flex items-baseline justify-between gap-1 text-[11px]">
+                        {showSecondary ? (
+                          <span className={selected ? 'text-slate-300' : 'text-slate-500'}>
+                            {formatCurrencyValue(priceBs, secondaryEquivCurrency, effectiveRates)}/kg
+                          </span>
+                        ) : (
+                          <span />
+                        )}
+                        {!isPurchase && (
+                          <span className={selected ? 'text-slate-300' : 'text-slate-500'}>
+                            {formatKg(mat.stockKg)}
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </button>
               );
@@ -461,59 +497,70 @@ export const ScaleView: React.FC<{
             <div className="block">
               <div className="flex items-center justify-between gap-1">
                 <span className="text-xs font-semibold text-slate-700">
-                  Precio unit. ({priceCurrency === 'BS' ? 'Bs' : priceCurrency}/kg)
+                  Precio unit. (Bs/kg)
                 </span>
-                <div className="inline-flex items-center gap-0.5 bg-slate-100 rounded p-0.5">
-                  {(['BS', 'USD', 'EUR', 'USDT'] as DisplayCurrency[]).map((code) => {
-                    const unavailable =
-                      code !== 'BS' && getRateForCurrency(code, effectiveRates) <= 0;
-                    if (unavailable) return null;
-                    return (
-                      <button
-                        key={code}
-                        type="button"
-                        onClick={() => {
-                          setPriceCurrency(code);
-                          setCustomPriceStr('');
-                        }}
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold transition-colors ${
-                          priceCurrency === code
-                            ? 'bg-[#0F172A] text-white'
-                            : 'text-slate-600 hover:bg-white'
-                        }`}
-                      >
-                        {code === 'BS' ? 'Bs' : code}
-                      </button>
-                    );
-                  })}
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowPriceCalc((v) => !v)}
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-bold text-slate-700 transition-colors"
+                  title="Calcular precio en Bs desde otra moneda"
+                >
+                  <Calculator className="w-3 h-3" />
+                  <span>{showPriceCalc ? 'Cerrar' : 'Divisa'}</span>
+                </button>
               </div>
               <input
                 type="text"
                 inputMode="decimal"
                 value={customPriceStr}
                 onChange={(e) => setCustomPriceStr(e.target.value)}
-                placeholder={
-                  selectedMaterial
-                    ? (() => {
-                        const baseUsd = isPurchase
-                          ? selectedMaterial.buyPriceUsd
-                          : selectedMaterial.sellPriceUsd;
-                        const baseBs = baseUsd * activeRate;
-                        const factor =
-                          priceCurrency === 'BS'
-                            ? 1
-                            : getRateForCurrency(priceCurrency, effectiveRates) || 1;
-                        return (baseBs / factor).toFixed(2);
-                      })()
-                    : '0.00'
-                }
+                placeholder={selectedMaterial ? baseMaterialPriceBs.toFixed(2) : '0.00'}
                 className="mt-1 w-full min-h-[54px] rounded-lg border border-slate-300 bg-white px-3 font-mono tabular-nums text-2xl font-bold text-slate-900"
               />
-              {unitPriceBs > 0 && (
+              {showPriceCalc && (
+                <div className="mt-2 p-2 rounded-lg border border-slate-200 bg-slate-50 space-y-1.5">
+                  <div className="flex items-center gap-1">
+                    {(['USD', 'EUR', 'USDT'] as const).map((code) => {
+                      const unavailable = getRateForCurrency(code, effectiveRates) <= 0;
+                      if (unavailable) return null;
+                      return (
+                        <button
+                          key={code}
+                          type="button"
+                          onClick={() => setCalcCurrency(code)}
+                          className={`flex-1 py-1 rounded text-[10px] font-bold ${
+                            calcCurrency === code
+                              ? 'bg-[#0F172A] text-white'
+                              : 'bg-white border border-slate-200 text-slate-600'
+                          }`}
+                        >
+                          {code}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={calcAmountStr}
+                      onChange={(e) => setCalcAmountStr(e.target.value)}
+                      placeholder={`${calcCurrency}/kg`}
+                      className="min-w-0 flex-1 h-8 rounded border border-slate-300 bg-white px-2 font-mono text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleApplyUnitPriceCalc}
+                      className="h-8 px-2.5 rounded bg-[#C2410C] text-white text-[11px] font-bold shrink-0"
+                    >
+                      A Bs
+                    </button>
+                  </div>
+                </div>
+              )}
+              {showSecondary && unitPriceBs > 0 && (
                 <span className="mt-1 block text-[11px] font-mono tabular-nums text-slate-500">
-                  {formatBs(unitPriceBs)} / kg ·{' '}
-                  {formatCurrencyValue(unitPriceBs, secondaryEquivCurrency, effectiveRates)}
+                  Equiv. {formatCurrencyValue(unitPriceBs, secondaryEquivCurrency, effectiveRates)}/kg
                 </span>
               )}
             </div>
@@ -539,7 +586,11 @@ export const ScaleView: React.FC<{
           </div>
 
           {/* Live Net Scale Readout */}
-          <div className="rounded-lg bg-[#0F172A] text-white p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 items-center">
+          <div
+            className={`rounded-lg bg-[#0F172A] text-white p-4 grid grid-cols-1 gap-3 items-center ${
+              showSecondary ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
+            }`}
+          >
             <div>
               <div className="text-[11px] text-slate-400">Peso Neto</div>
               <div className="font-mono tabular-nums text-3xl font-bold text-white leading-tight">
@@ -552,14 +603,16 @@ export const ScaleView: React.FC<{
                 {formatBs(linePreviewBs)}
               </div>
             </div>
-            <div>
-              <div className="text-[11px] text-slate-400">
-                Equiv. {secondaryEquivCurrency}
+            {showSecondary && (
+              <div>
+                <div className="text-[11px] text-slate-400">
+                  Equiv. {secondaryEquivCurrency}
+                </div>
+                <div className="font-mono tabular-nums text-lg font-bold text-slate-100 leading-tight">
+                  {formatCurrencyValue(linePreviewBs, secondaryEquivCurrency, effectiveRates)}
+                </div>
               </div>
-              <div className="font-mono tabular-nums text-lg font-bold text-slate-100 leading-tight">
-                {formatCurrencyValue(linePreviewBs, secondaryEquivCurrency, effectiveRates)}
-              </div>
-            </div>
+            )}
           </div>
 
           {formError && (
@@ -700,18 +753,31 @@ export const ScaleView: React.FC<{
           <Receipt className="w-5 h-5 text-slate-400 shrink-0 mt-1" />
         </div>
 
-        {/* Exchange Rate for this Ticket */}
-        <div className="flex items-center justify-between gap-3 py-2 px-3 rounded-lg bg-slate-50 border border-slate-200">
-          <span className="text-xs font-semibold text-slate-700">Tasa del día (Bs / $)</span>
+        {/* Reference Rate & optional conversion toggle */}
+        <div className="flex items-center justify-between gap-2 py-2 px-3 rounded-lg bg-slate-50 border border-slate-200">
+          <div className="min-w-0">
+            <span className="text-xs font-semibold text-slate-700 block">
+              Tasa ref. (solo conversiones)
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowTicketEquiv((v) => !v)}
+              className="text-[11px] font-semibold text-[#C2410C] hover:underline"
+            >
+              {showTicketEquiv || balanceCurrency !== 'BS'
+                ? 'Ocultar equivalencia en divisa'
+                : 'Calcular equivalencia (USD/EUR/USDT)'}
+            </button>
+          </div>
           <input
             type="number"
             inputMode="decimal"
             step="any"
             min="0.01"
-            aria-label="Tasa de cambio en bolívares por dólar"
+            aria-label="Tasa de referencia en bolívares por dólar"
             value={rateOverride !== '' ? rateOverride : String(activeRate)}
             onChange={(e) => setRateOverride(e.target.value)}
-            className="w-28 min-h-[38px] rounded-md border border-slate-300 bg-white px-2.5 text-right font-mono tabular-nums text-sm font-bold text-slate-900"
+            className="w-24 min-h-[38px] rounded-md border border-slate-300 bg-white px-2.5 text-right font-mono tabular-nums text-sm font-bold text-slate-900 shrink-0"
           />
         </div>
 
@@ -725,8 +791,11 @@ export const ScaleView: React.FC<{
         ) : (
           <div className="divide-y divide-slate-100 max-h-[320px] overflow-y-auto pr-1">
             {lines.map((line) => {
-              const subUsd = round2(line.netKg * line.unitPriceUsd);
-              const subBs = round2(subUsd * activeRate);
+              const lineUnitBs =
+                typeof line.unitPriceBs === 'number' && Number.isFinite(line.unitPriceBs)
+                  ? line.unitPriceBs
+                  : round2(line.unitPriceUsd * activeRate);
+              const subBs = round2(line.netKg * lineUnitBs);
               return (
                 <div key={line.localId} className="py-3 flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -737,13 +806,20 @@ export const ScaleView: React.FC<{
                       B: {line.grossKg} · T: {line.tareKg} · Neto: <strong>{line.netKg} kg</strong>
                     </div>
                     <div className="text-xs text-slate-600 font-mono tabular-nums">
-                      {formatBs(line.unitPriceUsd * activeRate)}/kg · {formatCurrencyValue(round2(line.unitPriceUsd * activeRate), secondaryEquivCurrency, effectiveRates)}/kg
+                      {formatBs(lineUnitBs)}/kg
+                      {showSecondary
+                        ? ` · ${formatCurrencyValue(lineUnitBs, secondaryEquivCurrency, effectiveRates)}/kg`
+                        : ''}
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <div className="text-right font-mono tabular-nums">
                       <div className="text-sm font-bold text-slate-900">{formatBs(subBs)}</div>
-                      <div className="text-[11px] text-slate-500">{formatCurrencyValue(subBs, secondaryEquivCurrency, effectiveRates)}</div>
+                      {showSecondary && (
+                        <div className="text-[11px] text-slate-500">
+                          {formatCurrencyValue(subBs, secondaryEquivCurrency, effectiveRates)}
+                        </div>
+                      )}
                     </div>
                     <button
                       type="button"
@@ -789,7 +865,7 @@ export const ScaleView: React.FC<{
           </label>
         </div>
 
-        {/* Primary Bolívares + Secondary Currencies Total */}
+        {/* Primary Bolívares Total (secondary only if requested) */}
         <div className="pt-3 border-t border-slate-200 space-y-1.5">
           <div className="flex items-baseline justify-between gap-2">
             <span className="text-sm font-semibold text-slate-700">
@@ -799,38 +875,44 @@ export const ScaleView: React.FC<{
               {formatBs(totals.totalBs)}
             </span>
           </div>
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="text-xs font-semibold text-slate-600">
-              Equiv. ({secondaryEquivCurrency})
-            </span>
-            <span className="font-mono tabular-nums text-lg font-bold text-slate-900">
-              {formatCurrencyValue(totals.totalBs, secondaryEquivCurrency, effectiveRates)}
-            </span>
-          </div>
-          {formatSecondaryEquivalents(totals.totalBs, effectiveRates, {
-            exclude: secondaryEquivCurrency,
-          }) && (
-            <div className="text-right text-[11px] font-mono tabular-nums text-slate-500">
+          {showSecondary && (
+            <>
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-xs font-semibold text-slate-600">
+                  Equiv. ({secondaryEquivCurrency})
+                </span>
+                <span className="font-mono tabular-nums text-lg font-bold text-slate-900">
+                  {formatCurrencyValue(totals.totalBs, secondaryEquivCurrency, effectiveRates)}
+                </span>
+              </div>
               {formatSecondaryEquivalents(totals.totalBs, effectiveRates, {
                 exclude: secondaryEquivCurrency,
-              })}
-            </div>
+              }) && (
+                <div className="text-right text-[11px] font-mono tabular-nums text-slate-500">
+                  {formatSecondaryEquivalents(totals.totalBs, effectiveRates, {
+                    exclude: secondaryEquivCurrency,
+                  })}
+                </div>
+              )}
+            </>
           )}
           {!isPurchase && lines.length > 0 && (
             <div className="flex items-baseline justify-between pt-1 text-xs">
               <span className="text-slate-600 font-medium">Margen estimado</span>
               <span
                 className={`font-mono tabular-nums font-bold text-right ${
-                  totals.profitUsd >= 0 ? 'text-emerald-700' : 'text-red-700'
+                  totals.profitBs >= 0 ? 'text-emerald-700' : 'text-red-700'
                 }`}
               >
-                {formatBs(totals.profitUsd * activeRate)} ·{' '}
-                {formatCurrencyValue(
-                  totals.profitUsd * activeRate,
-                  secondaryEquivCurrency,
-                  effectiveRates
-                )}
-                {totals.totalUsd > 0 ? ` (${((totals.profitUsd / totals.totalUsd) * 100).toFixed(1)}%)` : ''}
+                {formatBs(totals.profitBs)}
+                {showSecondary
+                  ? ` · ${formatCurrencyValue(
+                      totals.profitBs,
+                      secondaryEquivCurrency,
+                      effectiveRates
+                    )}`
+                  : ''}
+                {totals.totalBs > 0 ? ` (${((totals.profitBs / totals.totalBs) * 100).toFixed(1)}%)` : ''}
               </span>
             </div>
           )}

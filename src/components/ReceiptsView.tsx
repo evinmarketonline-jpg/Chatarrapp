@@ -25,7 +25,7 @@ export const ReceiptsView: React.FC = () => {
     currencyRates,
     showToast,
   } = useApp();
-  const secondaryCurrency = balanceCurrency === 'BS' ? 'USD' : balanceCurrency;
+  const showSecondary = balanceCurrency !== 'BS';
   const [filter, setFilter] = useState<'todas' | 'compra' | 'venta' | 'anulada'>('todas');
   const [search, setSearch] = useState('');
   const [openingId, setOpeningId] = useState<string | null>(null);
@@ -121,7 +121,9 @@ export const ReceiptsView: React.FC = () => {
                   <th className="py-3 px-4">Proveedor / Cliente</th>
                   <th className="py-3 px-4 text-right">Peso Neto</th>
                   <th className="py-3 px-4 text-right">Total Bs</th>
-                  <th className="py-3 px-4 text-right">Equiv. {secondaryCurrency}</th>
+                  {showSecondary && (
+                    <th className="py-3 px-4 text-right">Equiv. {balanceCurrency}</th>
+                  )}
                   <th className="py-3 px-4 text-right">Acción</th>
                 </tr>
               </thead>
@@ -159,9 +161,11 @@ export const ReceiptsView: React.FC = () => {
                     <td className="py-3 px-4 text-right font-mono tabular-nums font-bold text-slate-900 whitespace-nowrap">
                       {formatBs(tx.totalBs)}
                     </td>
-                    <td className="py-3 px-4 text-right font-mono tabular-nums text-slate-600 whitespace-nowrap">
-                      {formatCurrencyValue(tx.totalBs, secondaryCurrency, currencyRates)}
-                    </td>
+                    {showSecondary && (
+                      <td className="py-3 px-4 text-right font-mono tabular-nums text-slate-600 whitespace-nowrap">
+                        {formatCurrencyValue(tx.totalBs, balanceCurrency, currencyRates)}
+                      </td>
+                    )}
                     <td className="py-3 px-4 text-right whitespace-nowrap">
                       <button
                         type="button"

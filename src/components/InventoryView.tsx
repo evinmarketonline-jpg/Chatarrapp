@@ -5,8 +5,9 @@ import {
   formatBs,
   formatCurrencyValue,
   formatKg,
-  formatSecondaryEquivalents,
   formatTonsOrKg,
+  getMaterialAvgCostBs,
+  getMaterialSellPriceBs,
   MATERIAL_IMAGES,
   round2,
 } from '../lib/format';
@@ -27,6 +28,7 @@ export const InventoryView: React.FC<{ onRequestRate?: (focus: RateFocusField) =
   } = useApp();
   const [categoryFilter, setCategoryFilter] = useState<'Todas' | MaterialCategory>('Todas');
   const rate = settings?.exchangeRateBsPerUsd || 90;
+  const showSecondary = balanceCurrency !== 'BS';
 
   const filtered = useMemo(() => {
     return materials.filter((m) => categoryFilter === 'Todas' || m.category === categoryFilter);
@@ -34,18 +36,20 @@ export const InventoryView: React.FC<{ onRequestRate?: (focus: RateFocusField) =
 
   const summary = useMemo(() => {
     let totalKg = 0;
-    let totalCostUsd = 0;
-    let totalSaleUsd = 0;
+    let totalCostBs = 0;
+    let totalSaleBs = 0;
     for (const m of materials) {
       totalKg += m.stockKg;
-      totalCostUsd += m.stockKg * (m.avgCostUsd || m.buyPriceUsd);
-      totalSaleUsd += m.stockKg * m.sellPriceUsd;
+      totalCostBs += m.stockKg * getMaterialAvgCostBs(m, rate);
+      totalSaleBs += m.stockKg * getMaterialSellPriceBs(m, rate);
     }
+    totalCostBs = round2(totalCostBs);
+    totalSaleBs = round2(totalSaleBs);
     return {
       totalKg,
-      totalCostBs: round2(totalCostUsd * rate),
-      totalSaleBs: round2(totalSaleUsd * rate),
-      potentialProfitBs: round2((totalSaleUsd - totalCostUsd) * rate),
+      totalCostBs,
+      totalSaleBs,
+      potentialProfitBs: round2(totalSaleBs - totalCostBs),
     };
   }, [materials, rate]);
 
@@ -87,33 +91,33 @@ export const InventoryView: React.FC<{ onRequestRate?: (focus: RateFocusField) =
           <div className="font-mono tabular-nums text-2xl font-bold text-[#C2410C] mt-1">
             {formatCurrencyValue(summary.totalCostBs, balanceCurrency, currencyRates)}
           </div>
-          <div className="text-[11px] font-mono tabular-nums text-slate-600 mt-1">
-            {balanceCurrency === 'BS'
-              ? formatSecondaryEquivalents(summary.totalCostBs, currencyRates, { limit: 2 })
-              : formatBs(summary.totalCostBs)}
-          </div>
+          {showSecondary && (
+            <div className="text-[11px] font-mono tabular-nums text-slate-600 mt-1">
+              {formatBs(summary.totalCostBs)}
+            </div>
+          )}
         </div>
         <div className="bg-white border border-slate-200 rounded-xl p-4">
           <div className="text-xs font-medium text-slate-500">Valor estimado de venta</div>
           <div className="font-mono tabular-nums text-2xl font-bold text-slate-900 mt-1">
             {formatCurrencyValue(summary.totalSaleBs, balanceCurrency, currencyRates)}
           </div>
-          <div className="text-[11px] font-mono tabular-nums text-slate-600 mt-1">
-            {balanceCurrency === 'BS'
-              ? formatSecondaryEquivalents(summary.totalSaleBs, currencyRates, { limit: 2 })
-              : formatBs(summary.totalSaleBs)}
-          </div>
+          {showSecondary && (
+            <div className="text-[11px] font-mono tabular-nums text-slate-600 mt-1">
+              {formatBs(summary.totalSaleBs)}
+            </div>
+          )}
         </div>
         <div className="bg-white border border-slate-200 rounded-xl p-4">
           <div className="text-xs font-medium text-slate-500">Ganancia proyectada</div>
           <div className="font-mono tabular-nums text-2xl font-bold text-emerald-700 mt-1">
             {formatCurrencyValue(summary.potentialProfitBs, balanceCurrency, currencyRates)}
           </div>
-          <div className="text-[11px] font-mono tabular-nums text-slate-600 mt-1">
-            {balanceCurrency === 'BS'
-              ? formatSecondaryEquivalents(summary.potentialProfitBs, currencyRates, { limit: 2 })
-              : formatBs(summary.potentialProfitBs)}
-          </div>
+          {showSecondary && (
+            <div className="text-[11px] font-mono tabular-nums text-slate-600 mt-1">
+              {formatBs(summary.potentialProfitBs)}
+            </div>
+          )}
         </div>
       </div>
 
@@ -153,18 +157,17 @@ export const InventoryView: React.FC<{ onRequestRate?: (focus: RateFocusField) =
                 <th className="py-3 px-4 text-right">Stock actual</th>
                 <th className="py-3 px-4 text-right">Costo prom. (Bs)</th>
                 <th className="py-3 px-4 text-right">Valor costo (Bs)</th>
-                <th className="py-3 px-4 text-right">
-                  Equiv. ({balanceCurrency === 'BS' ? 'USD' : balanceCurrency})
-                </th>
+                {showSecondary && (
+                  <th className="py-3 px-4 text-right">Equiv. ({balanceCurrency})</th>
+                )}
                 <th className="py-3 px-4 text-right">Precio venta (Bs)</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm">
               {filtered.map((mat) => {
-                const costPerKgBs = round2((mat.avgCostUsd || mat.buyPriceUsd) * rate);
+                const costPerKgBs = getMaterialAvgCostBs(mat, rate);
                 const valueBs = round2(mat.stockKg * costPerKgBs);
-                const sellPerKgBs = round2(mat.sellPriceUsd * rate);
-                const equivCurrency = balanceCurrency === 'BS' ? 'USD' : balanceCurrency;
+                const sellPerKgBs = getMaterialSellPriceBs(mat, rate);
                 const imgUrl = mat.imageKey ? MATERIAL_IMAGES[mat.imageKey] : null;
                 return (
                   <tr key={mat.id} className="hover:bg-slate-50">
@@ -189,21 +192,27 @@ export const InventoryView: React.FC<{ onRequestRate?: (focus: RateFocusField) =
                     </td>
                     <td className="py-3 px-4 text-right font-mono tabular-nums text-slate-700 whitespace-nowrap">
                       <div>{formatBs(costPerKgBs)}</div>
-                      <div className="text-[11px] text-slate-500">
-                        {formatCurrencyValue(costPerKgBs, equivCurrency, currencyRates)}
-                      </div>
+                      {showSecondary && (
+                        <div className="text-[11px] text-slate-500">
+                          {formatCurrencyValue(costPerKgBs, balanceCurrency, currencyRates)}
+                        </div>
+                      )}
                     </td>
                     <td className="py-3 px-4 text-right font-mono tabular-nums font-bold text-[#C2410C] whitespace-nowrap">
                       {formatBs(valueBs)}
                     </td>
-                    <td className="py-3 px-4 text-right font-mono tabular-nums text-slate-600 whitespace-nowrap">
-                      {formatCurrencyValue(valueBs, equivCurrency, currencyRates)}
-                    </td>
+                    {showSecondary && (
+                      <td className="py-3 px-4 text-right font-mono tabular-nums text-slate-600 whitespace-nowrap">
+                        {formatCurrencyValue(valueBs, balanceCurrency, currencyRates)}
+                      </td>
+                    )}
                     <td className="py-3 px-4 text-right font-mono tabular-nums text-emerald-700 font-semibold whitespace-nowrap">
                       <div>{formatBs(sellPerKgBs)}</div>
-                      <div className="text-[11px] text-slate-500 font-normal">
-                        {formatCurrencyValue(sellPerKgBs, equivCurrency, currencyRates)}
-                      </div>
+                      {showSecondary && (
+                        <div className="text-[11px] text-slate-500 font-normal">
+                          {formatCurrencyValue(sellPerKgBs, balanceCurrency, currencyRates)}
+                        </div>
+                      )}
                     </td>
                   </tr>
                 );

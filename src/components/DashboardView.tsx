@@ -13,7 +13,6 @@ import { useApp } from '../context/AppContext';
 import {
   formatBs,
   formatCurrencyValue,
-  formatSecondaryEquivalents,
   formatShortDate,
   formatTonsOrKg,
   getRateForCurrency,
@@ -465,10 +464,7 @@ export const DashboardView: React.FC<{ onRequestRate?: (focus: RateFocusField) =
                 {formatCurrencyValue(metrics.purchasesBs, balanceCurrency, currencyRates)}
               </div>
               <div className="text-[11px] font-mono tabular-nums text-slate-500 mt-1">
-                {balanceCurrency === 'BS'
-                  ? formatSecondaryEquivalents(metrics.purchasesBs, currencyRates)
-                  : formatBs(metrics.purchasesBs)}
-                {' · '}
+                {balanceCurrency !== 'BS' ? `${formatBs(metrics.purchasesBs)} · ` : ''}
                 {formatTonsOrKg(metrics.boughtKg)}
               </div>
             </div>
@@ -478,10 +474,7 @@ export const DashboardView: React.FC<{ onRequestRate?: (focus: RateFocusField) =
                 {formatCurrencyValue(metrics.salesBs, balanceCurrency, currencyRates)}
               </div>
               <div className="text-[11px] font-mono tabular-nums text-slate-500 mt-1">
-                {balanceCurrency === 'BS'
-                  ? formatSecondaryEquivalents(metrics.salesBs, currencyRates)
-                  : formatBs(metrics.salesBs)}
-                {' · '}
+                {balanceCurrency !== 'BS' ? `${formatBs(metrics.salesBs)} · ` : ''}
                 {formatTonsOrKg(metrics.soldKg)}
               </div>
             </div>
@@ -490,11 +483,11 @@ export const DashboardView: React.FC<{ onRequestRate?: (focus: RateFocusField) =
               <div className="font-mono tabular-nums text-2xl font-bold text-slate-900 mt-1">
                 {formatCurrencyValue(metrics.expensesBs, balanceCurrency, currencyRates)}
               </div>
-              <div className="text-[11px] font-mono tabular-nums text-slate-500 mt-1">
-                {balanceCurrency === 'BS'
-                  ? formatSecondaryEquivalents(metrics.expensesBs, currencyRates)
-                  : formatBs(metrics.expensesBs)}
-              </div>
+              {balanceCurrency !== 'BS' && (
+                <div className="text-[11px] font-mono tabular-nums text-slate-500 mt-1">
+                  {formatBs(metrics.expensesBs)}
+                </div>
+              )}
             </div>
             <div className="bg-[#0F172A] text-white rounded-xl p-4">
               <div className="text-xs font-medium text-slate-300">Ganancia neta real</div>
@@ -505,11 +498,11 @@ export const DashboardView: React.FC<{ onRequestRate?: (focus: RateFocusField) =
               >
                 {formatCurrencyValue(metrics.netProfitBs, balanceCurrency, currencyRates)}
               </div>
-              <div className="text-[11px] font-mono tabular-nums text-slate-300 mt-1">
-                {balanceCurrency === 'BS'
-                  ? formatSecondaryEquivalents(metrics.netProfitBs, currencyRates)
-                  : formatBs(metrics.netProfitBs)}
-              </div>
+              {balanceCurrency !== 'BS' && (
+                <div className="text-[11px] font-mono tabular-nums text-slate-300 mt-1">
+                  {formatBs(metrics.netProfitBs)}
+                </div>
+              )}
             </div>
           </div>
 
@@ -538,8 +531,7 @@ export const DashboardView: React.FC<{ onRequestRate?: (focus: RateFocusField) =
                             : getRateForCurrency(balanceCurrency, currencyRates) || 1;
                         const bsVal = amount * factor;
                         if (balanceCurrency === 'BS') {
-                          const eq = formatSecondaryEquivalents(bsVal, currencyRates, { limit: 2 });
-                          return eq ? `${formatBs(bsVal)} (${eq})` : formatBs(bsVal);
+                          return formatBs(bsVal);
                         }
                         return `${formatCurrencyValue(bsVal, balanceCurrency, currencyRates)} (${formatBs(bsVal)})`;
                       }}

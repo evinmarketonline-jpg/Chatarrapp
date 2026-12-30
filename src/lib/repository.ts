@@ -114,22 +114,30 @@ export function createDefaultSettings(): BusinessSettings {
   };
 }
 
-function buildStarterMaterials(): Material[] {
+function buildStarterMaterials(rate = 90): Material[] {
   const now = new Date().toISOString();
-  return STARTER_MATERIALS.map((seed) => ({
-    id: makeSafeId(seed.id),
-    name: seed.name.slice(0, LIMITS.materialName),
-    category: seed.category,
-    buyPriceUsd: seed.buyPriceUsd,
-    sellPriceUsd: seed.sellPriceUsd,
-    stockKg: 0,
-    avgCostUsd: seed.buyPriceUsd,
-    active: true,
-    ...(seed.imageKey ? { imageKey: seed.imageKey } : {}),
-    ownerId: LOCAL_OWNER_ID,
-    createdAt: now,
-    updatedAt: now,
-  }));
+  const safeRate = rate > 0 ? rate : 90;
+  return STARTER_MATERIALS.map((seed) => {
+    const buyPriceBs = round2(seed.buyPriceUsd * safeRate);
+    const sellPriceBs = round2(seed.sellPriceUsd * safeRate);
+    return {
+      id: makeSafeId(seed.id),
+      name: seed.name.slice(0, LIMITS.materialName),
+      category: seed.category,
+      buyPriceUsd: seed.buyPriceUsd,
+      sellPriceUsd: seed.sellPriceUsd,
+      buyPriceBs,
+      sellPriceBs,
+      stockKg: 0,
+      avgCostUsd: seed.buyPriceUsd,
+      avgCostBs: buyPriceBs,
+      active: true,
+      ...(seed.imageKey ? { imageKey: seed.imageKey } : {}),
+      ownerId: LOCAL_OWNER_ID,
+      createdAt: now,
+      updatedAt: now,
+    };
+  });
 }
 
 export function initializeLocalWorkspace(): LocalSnapshot {
@@ -148,8 +156,40 @@ export function initializeLocalWorkspace(): LocalSnapshot {
   if (!Array.isArray(materials)) materials = [];
 
   if (!alreadyInit && materials.length === 0) {
-    materials = buildStarterMaterials();
+    materials = buildStarterMaterials(settings.exchangeRateBsPerUsd || 90);
     writeJson(KEYS.materials, materials);
+  } else if (materials.length > 0) {
+    // Freeze native Bs prices once on legacy records so exchange-rate edits never alter stored prices automatically.
+    const freezeRate = settings.exchangeRateBsPerUsd || 90;
+    let migrated = false;
+    const nextMaterials = materials.map((m) => {
+      if (
+        m &&
+        (typeof m.buyPriceBs !== 'number' ||
+          typeof m.sellPriceBs !== 'number' ||
+          typeof m.avgCostBs !== 'number')
+      ) {
+        migrated = true;
+        const buyPriceBs =
+          typeof m.buyPriceBs === 'number' && Number.isFinite(m.buyPriceBs)
+            ? round2(m.buyPriceBs)
+            : round2((m.buyPriceUsd || 0) * freezeRate);
+        const sellPriceBs =
+          typeof m.sellPriceBs === 'number' && Number.isFinite(m.sellPriceBs)
+            ? round2(m.sellPriceBs)
+            : round2((m.sellPriceUsd || 0) * freezeRate);
+        const avgCostBs =
+          typeof m.avgCostBs === 'number' && Number.isFinite(m.avgCostBs)
+            ? round2(m.avgCostBs)
+            : round2((m.avgCostUsd || m.buyPriceUsd || 0) * freezeRate);
+        return { ...m, buyPriceBs, sellPriceBs, avgCostBs };
+      }
+      return m;
+    });
+    if (migrated) {
+      materials = nextMaterials;
+      writeJson(KEYS.materials, materials);
+    }
   }
 
   if (!alreadyInit) {
@@ -280,8 +320,9 @@ export async function updateBusinessSettings(
 }
 
 export async function seedStarterMaterials(_uid: string): Promise<void> {
+  const settings = readJson<BusinessSettings | null>(KEYS.settings, null) || createDefaultSettings();
   const existing = readJson<Material[]>(KEYS.materials, []);
-  const seeded = buildStarterMaterials();
+  const seeded = buildStarterMaterials(settings.exchangeRateBsPerUsd || 90);
   writeJson(KEYS.materials, [...existing, ...seeded]);
   emitChange();
 }
@@ -292,10 +333,13 @@ export async function upsertMaterial(
     id?: string;
     name: string;
     category: MaterialCategory;
-    buyPriceUsd: number;
-    sellPriceUsd: number;
+    buyPriceBs?: number;
+    sellPriceBs?: number;
+    buyPriceUsd?: number;
+    sellPriceUsd?: number;
     stockKg?: number;
     avgCostUsd?: number;
+    avgCostBs?: number;
     active: boolean;
     imageKey?: string;
   },
@@ -303,8 +347,26 @@ export async function upsertMaterial(
 ): Promise<string> {
   const cleanName = input.name.trim().slice(0, LIMITS.materialName);
   if (!cleanName) throw new Error('El nombre del material es obligatorio.');
-  const buyPriceUsd = Math.max(0, Math.min(100000, round2(Number(input.buyPriceUsd) || 0)));
-  const sellPriceUsd = Math.max(0, Math.min(100000, round2(Number(input.sellPriceUsd) || 0)));
+  const settings = readJson<BusinessSettings | null>(KEYS.settings, null) || createDefaultSettings();
+  const safeRate = Math.max(0.01, settings.exchangeRateBsPerUsd || 90);
+
+  const buyPriceBs =
+    input.buyPriceBs !== undefined
+      ? Math.max(0, Math.min(100000000, round2(Number(input.buyPriceBs) || 0)))
+      : Math.max(0, round2((Number(input.buyPriceUsd) || 0) * safeRate));
+  const sellPriceBs =
+    input.sellPriceBs !== undefined
+      ? Math.max(0, Math.min(100000000, round2(Number(input.sellPriceBs) || 0)))
+      : Math.max(0, round2((Number(input.sellPriceUsd) || 0) * safeRate));
+
+  const buyPriceUsd =
+    input.buyPriceUsd !== undefined
+      ? Math.max(0, Math.min(100000, round2(Number(input.buyPriceUsd) || 0)))
+      : round2(buyPriceBs / safeRate);
+  const sellPriceUsd =
+    input.sellPriceUsd !== undefined
+      ? Math.max(0, Math.min(100000, round2(Number(input.sellPriceUsd) || 0)))
+      : round2(sellPriceBs / safeRate);
   const now = new Date().toISOString();
 
   const list = readJson<Material[]>(KEYS.materials, []);
@@ -312,6 +374,12 @@ export async function upsertMaterial(
   if (existing && input.id) {
     const stockKg =
       input.stockKg !== undefined ? Math.max(0, round3(Number(input.stockKg) || 0)) : existing.stockKg;
+    const avgCostBs =
+      input.avgCostBs !== undefined
+        ? Math.max(0, round2(Number(input.avgCostBs) || 0))
+        : typeof existing.avgCostBs === 'number'
+        ? existing.avgCostBs
+        : round2((existing.avgCostUsd || 0) * safeRate);
     const avgCostUsd =
       input.avgCostUsd !== undefined
         ? Math.max(0, round2(Number(input.avgCostUsd) || 0))
@@ -323,9 +391,12 @@ export async function upsertMaterial(
             ...m,
             name: cleanName,
             category: input.category,
+            buyPriceBs,
+            sellPriceBs,
             buyPriceUsd,
             sellPriceUsd,
             stockKg,
+            avgCostBs,
             avgCostUsd,
             active: input.active,
             ...(input.imageKey !== undefined ? { imageKey: input.imageKey.slice(0, 40) } : {}),
@@ -344,9 +415,12 @@ export async function upsertMaterial(
     id: newId,
     name: cleanName,
     category: input.category,
+    buyPriceBs,
+    sellPriceBs,
     buyPriceUsd,
     sellPriceUsd,
     stockKg,
+    avgCostBs: buyPriceBs,
     avgCostUsd: buyPriceUsd,
     active: input.active,
     ...(input.imageKey ? { imageKey: input.imageKey.slice(0, 40) } : {}),
@@ -462,13 +536,21 @@ export async function saveTransactionBatch(params: {
   const safeRate = Math.max(0.01, round2(exchangeRate));
 
   let totalNetKg = 0;
+  let totalBs = 0;
   let totalUsd = 0;
   let totalCostUsd = 0;
 
   const builtItems: TransactionItem[] = [];
   const stockAgg: Record<
     string,
-    { deltaKg: number; addedCostUsd: number; currentStock: number; currentAvg: number }
+    {
+      deltaKg: number;
+      addedCostUsd: number;
+      addedCostBs: number;
+      currentStock: number;
+      currentAvg: number;
+      currentAvgBs: number;
+    }
   > = {};
 
   for (const line of lines) {
@@ -476,17 +558,28 @@ export async function saveTransactionBatch(params: {
     if (netKg <= 0) {
       throw new Error(`El peso neto de ${line.materialName} debe ser mayor a 0 kg.`);
     }
-    const unitPriceUsd = round2(Math.max(0, line.unitPriceUsd));
-    const unitPriceBs = round2(unitPriceUsd * safeRate);
-    const subtotalUsd = round2(netKg * unitPriceUsd);
-    const subtotalBs = round2(subtotalUsd * safeRate);
+    const unitPriceBs =
+      typeof line.unitPriceBs === 'number' && Number.isFinite(line.unitPriceBs)
+        ? round2(Math.max(0, line.unitPriceBs))
+        : round2(Math.max(0, line.unitPriceUsd) * safeRate);
+    const unitPriceUsd =
+      typeof line.unitPriceBs === 'number' && Number.isFinite(line.unitPriceBs)
+        ? round2(unitPriceBs / safeRate)
+        : round2(Math.max(0, line.unitPriceUsd));
+    const subtotalBs = round2(netKg * unitPriceBs);
+    const subtotalUsd = round2(subtotalBs / safeRate);
 
     const mat = materialsMap[line.materialId];
+    const matAvgBs =
+      typeof mat?.avgCostBs === 'number' && Number.isFinite(mat.avgCostBs)
+        ? mat.avgCostBs
+        : round2((mat?.avgCostUsd ?? line.unitCostUsd ?? 0) * safeRate);
     const unitCostUsd =
       type === 'compra' ? unitPriceUsd : round2(mat?.avgCostUsd ?? line.unitCostUsd ?? 0);
     const lineCostUsd = round2(netKg * unitCostUsd);
 
     totalNetKg += netKg;
+    totalBs += subtotalBs;
     totalUsd += subtotalUsd;
     totalCostUsd += lineCostUsd;
 
@@ -495,13 +588,16 @@ export async function saveTransactionBatch(params: {
         stockAgg[mat.id] = {
           deltaKg: 0,
           addedCostUsd: 0,
+          addedCostBs: 0,
           currentStock: mat.stockKg,
           currentAvg: mat.avgCostUsd,
+          currentAvgBs: matAvgBs,
         };
       }
       if (type === 'compra') {
         stockAgg[mat.id].deltaKg += netKg;
         stockAgg[mat.id].addedCostUsd += subtotalUsd;
+        stockAgg[mat.id].addedCostBs += subtotalBs;
       } else {
         stockAgg[mat.id].deltaKg -= netKg;
       }
@@ -538,8 +634,8 @@ export async function saveTransactionBatch(params: {
   }
 
   totalNetKg = round3(totalNetKg);
+  totalBs = round2(totalBs);
   totalUsd = round2(totalUsd);
-  const totalBs = round2(totalUsd * safeRate);
   totalCostUsd = round2(totalCostUsd);
   const profitUsd = type === 'venta' ? round2(totalUsd - totalCostUsd) : 0;
 
@@ -591,14 +687,18 @@ export async function saveTransactionBatch(params: {
     if (!agg) return mat;
     const nextStock = Math.max(0, round3(agg.currentStock + agg.deltaKg));
     let nextAvg = agg.currentAvg;
+    let nextAvgBs = agg.currentAvgBs;
     if (type === 'compra' && nextStock > 0) {
       const prevVal = agg.currentStock * agg.currentAvg;
       nextAvg = round2((prevVal + agg.addedCostUsd) / nextStock);
+      const prevValBs = agg.currentStock * agg.currentAvgBs;
+      nextAvgBs = round2((prevValBs + agg.addedCostBs) / nextStock);
     }
     return {
       ...mat,
       stockKg: nextStock,
       avgCostUsd: nextAvg,
+      avgCostBs: nextAvgBs,
       updatedAt: now,
     };
   });
@@ -744,10 +844,13 @@ export function buildDailyClosureSnapshot(params: {
   let purchasesCount = 0;
   let purchasesKg = 0;
   let purchasesUsd = 0;
+  let purchasesBs = 0;
   let salesCount = 0;
   let salesKg = 0;
   let salesUsd = 0;
+  let salesBs = 0;
   let grossProfitUsd = 0;
+  let grossProfitBs = 0;
   let voidedCount = 0;
 
   const paymentAgg: Record<PaymentMethod, DailyClosurePaymentRow> = {
@@ -766,6 +869,13 @@ export function buildDailyClosureSnapshot(params: {
       continue;
     }
 
+    const txRate = tx.exchangeRate || rate;
+    const txBs =
+      typeof tx.totalBs === 'number' && Number.isFinite(tx.totalBs)
+        ? tx.totalBs
+        : round2(tx.totalUsd * txRate);
+    const txProfitBs = round2(tx.profitUsd * txRate);
+
     const pay = paymentAgg[tx.paymentMethod] || paymentAgg.mixto;
     pay.count += 1;
 
@@ -773,15 +883,18 @@ export function buildDailyClosureSnapshot(params: {
       purchasesCount += 1;
       purchasesKg += tx.totalNetKg;
       purchasesUsd += tx.totalUsd;
+      purchasesBs += txBs;
       pay.purchasesUsd = round2(pay.purchasesUsd + tx.totalUsd);
-      pay.purchasesBs = round2(pay.purchasesBs + tx.totalUsd * rate);
+      pay.purchasesBs = round2(pay.purchasesBs + txBs);
     } else {
       salesCount += 1;
       salesKg += tx.totalNetKg;
       salesUsd += tx.totalUsd;
+      salesBs += txBs;
       grossProfitUsd += tx.profitUsd;
+      grossProfitBs += txProfitBs;
       pay.salesUsd = round2(pay.salesUsd + tx.totalUsd);
-      pay.salesBs = round2(pay.salesBs + tx.totalUsd * rate);
+      pay.salesBs = round2(pay.salesBs + txBs);
     }
 
     const txItems = itemsMap[tx.id] || [];
@@ -797,59 +910,77 @@ export function buildDailyClosureSnapshot(params: {
           soldUsd: 0,
         };
       }
+      const itBs =
+        typeof it.subtotalBs === 'number' && Number.isFinite(it.subtotalBs)
+          ? it.subtotalBs
+          : round2(it.subtotalUsd * txRate);
       const row = materialAgg[it.materialName];
       if (tx.type === 'compra') {
         row.boughtKg = round3(row.boughtKg + it.netKg);
         row.boughtUsd = round2(row.boughtUsd + it.subtotalUsd);
-        row.boughtBs = round2(row.boughtBs + it.subtotalUsd * rate);
+        row.boughtBs = round2(row.boughtBs + itBs);
       } else {
         row.soldKg = round3(row.soldKg + it.netKg);
         row.soldUsd = round2(row.soldUsd + it.subtotalUsd);
-        row.soldBs = round2(row.soldBs + it.subtotalUsd * rate);
+        row.soldBs = round2(row.soldBs + itBs);
       }
     }
   }
 
   let expensesCount = 0;
   let expensesUsd = 0;
+  let expensesBs = 0;
   let cashInUsd = 0;
+  let cashInBs = 0;
 
   for (const exp of dayExpenses) {
+    const expBs =
+      typeof exp.amountBs === 'number' && Number.isFinite(exp.amountBs)
+        ? exp.amountBs
+        : round2(exp.amountUsd * (exp.exchangeRate || rate));
     if (exp.flowType === 'gasto') {
       expensesCount += 1;
       expensesUsd += exp.amountUsd;
+      expensesBs += expBs;
     } else {
       cashInUsd += exp.amountUsd;
+      cashInBs += expBs;
     }
   }
 
   purchasesUsd = round2(purchasesUsd);
+  purchasesBs = round2(purchasesBs);
   salesUsd = round2(salesUsd);
+  salesBs = round2(salesBs);
   grossProfitUsd = round2(grossProfitUsd);
+  grossProfitBs = round2(grossProfitBs);
   expensesUsd = round2(expensesUsd);
+  expensesBs = round2(expensesBs);
   cashInUsd = round2(cashInUsd);
+  cashInBs = round2(cashInBs);
   const netProfitUsd = round2(grossProfitUsd - expensesUsd);
+  const netProfitBs = round2(grossProfitBs - expensesBs);
 
   const openingCashUsd = round2(settings.cashOpeningUsd || 0);
   const openingCashBs = round2(settings.cashOpeningBs || 0);
-  const openingTotalUsd = openingCashUsd + (rate > 0 ? openingCashBs / rate : 0);
+  const openingTotalBs = round2(openingCashBs + openingCashUsd * rate);
 
-  const expectedDrawerUsd = round2(
-    openingTotalUsd + cashInUsd + salesUsd - purchasesUsd - expensesUsd
+  const expectedDrawerBs = round2(
+    openingTotalBs + cashInBs + salesBs - purchasesBs - expensesBs
   );
-  const expectedDrawerBs = round2(expectedDrawerUsd * rate);
+  const expectedDrawerUsd = rate > 0 ? round2(expectedDrawerBs / rate) : 0;
 
   const hasCounted =
     params.countedCashUsd !== undefined || params.countedCashBs !== undefined;
   const countedCashUsd = hasCounted ? round2(params.countedCashUsd || 0) : undefined;
   const countedCashBs = hasCounted ? round2(params.countedCashBs || 0) : undefined;
-  const countedTotalUsd = hasCounted
-    ? (countedCashUsd || 0) + (rate > 0 ? (countedCashBs || 0) / rate : 0)
+  const countedTotalBs = hasCounted
+    ? round2((countedCashBs || 0) + (countedCashUsd || 0) * rate)
     : undefined;
-  const differenceUsd =
-    countedTotalUsd !== undefined ? round2(countedTotalUsd - expectedDrawerUsd) : undefined;
   const differenceBs =
-    differenceUsd !== undefined ? round2(differenceUsd * rate) : undefined;
+    countedTotalBs !== undefined ? round2(countedTotalBs - expectedDrawerBs) : undefined;
+  const differenceUsd =
+    differenceBs !== undefined && rate > 0 ? round2(differenceBs / rate) : undefined;
 
   const nextNum = Math.max(1, Math.floor(settings.nextClosureNumber || 1));
   const closureNumber = isPartial
@@ -868,21 +999,21 @@ export function buildDailyClosureSnapshot(params: {
     purchasesCount,
     purchasesKg: round3(purchasesKg),
     purchasesUsd,
-    purchasesBs: round2(purchasesUsd * rate),
+    purchasesBs,
     salesCount,
     salesKg: round3(salesKg),
     salesUsd,
-    salesBs: round2(salesUsd * rate),
+    salesBs,
     voidedCount,
     grossProfitUsd,
-    grossProfitBs: round2(grossProfitUsd * rate),
+    grossProfitBs,
     expensesCount,
     expensesUsd,
-    expensesBs: round2(expensesUsd * rate),
+    expensesBs,
     cashInUsd,
-    cashInBs: round2(cashInUsd * rate),
+    cashInBs,
     netProfitUsd,
-    netProfitBs: round2(netProfitUsd * rate),
+    netProfitBs,
     expectedDrawerUsd,
     expectedDrawerBs,
     countedCashUsd,

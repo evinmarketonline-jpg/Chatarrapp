@@ -13,8 +13,6 @@ import {
   formatCurrencyValue,
   formatDateTime,
   formatKg,
-  formatSecondaryEquivalents,
-  formatUsd,
 } from '../lib/format';
 import { CurrencySwitchBar } from './CurrencySwitchBar';
 import type { RateFocusField } from './ExchangeRatesModal';
@@ -196,10 +194,7 @@ export const DailyCloseView: React.FC<{ onRequestRate?: (focus: RateFocusField) 
             {formatCurrencyValue(liveSnapshot.purchasesBs, balanceCurrency, currencyRates)}
           </div>
           <div className="text-[11px] font-mono tabular-nums text-slate-500 mt-0.5">
-            {balanceCurrency === 'BS'
-              ? formatSecondaryEquivalents(liveSnapshot.purchasesBs, currencyRates, { limit: 1 })
-              : formatBs(liveSnapshot.purchasesBs)}
-            {' · '}
+            {balanceCurrency !== 'BS' ? `${formatBs(liveSnapshot.purchasesBs)} · ` : ''}
             {formatKg(liveSnapshot.purchasesKg)}
           </div>
         </div>
@@ -212,10 +207,7 @@ export const DailyCloseView: React.FC<{ onRequestRate?: (focus: RateFocusField) 
             {formatCurrencyValue(liveSnapshot.salesBs, balanceCurrency, currencyRates)}
           </div>
           <div className="text-[11px] font-mono tabular-nums text-slate-500 mt-0.5">
-            {balanceCurrency === 'BS'
-              ? formatSecondaryEquivalents(liveSnapshot.salesBs, currencyRates, { limit: 1 })
-              : formatBs(liveSnapshot.salesBs)}
-            {' · '}
+            {balanceCurrency !== 'BS' ? `${formatBs(liveSnapshot.salesBs)} · ` : ''}
             {formatKg(liveSnapshot.salesKg)}
           </div>
         </div>
@@ -227,11 +219,11 @@ export const DailyCloseView: React.FC<{ onRequestRate?: (focus: RateFocusField) 
           <div className="font-mono tabular-nums text-xl font-bold text-slate-900 mt-1">
             {formatCurrencyValue(liveSnapshot.expensesBs, balanceCurrency, currencyRates)}
           </div>
-          <div className="text-[11px] font-mono tabular-nums text-slate-500 mt-0.5">
-            {balanceCurrency === 'BS'
-              ? formatSecondaryEquivalents(liveSnapshot.expensesBs, currencyRates, { limit: 2 })
-              : formatBs(liveSnapshot.expensesBs)}
-          </div>
+          {balanceCurrency !== 'BS' && (
+            <div className="text-[11px] font-mono tabular-nums text-slate-500 mt-0.5">
+              {formatBs(liveSnapshot.expensesBs)}
+            </div>
+          )}
         </div>
 
         <div className="bg-white border border-slate-200 rounded-xl p-4">
@@ -243,11 +235,11 @@ export const DailyCloseView: React.FC<{ onRequestRate?: (focus: RateFocusField) 
           >
             {formatCurrencyValue(liveSnapshot.netProfitBs, balanceCurrency, currencyRates)}
           </div>
-          <div className="text-[11px] font-mono tabular-nums text-slate-500 mt-0.5">
-            {balanceCurrency === 'BS'
-              ? formatSecondaryEquivalents(liveSnapshot.netProfitBs, currencyRates, { limit: 2 })
-              : formatBs(liveSnapshot.netProfitBs)}
-          </div>
+          {balanceCurrency !== 'BS' && (
+            <div className="text-[11px] font-mono tabular-nums text-slate-500 mt-0.5">
+              {formatBs(liveSnapshot.netProfitBs)}
+            </div>
+          )}
         </div>
 
         <div className="bg-[#0F172A] text-white rounded-xl p-4">
@@ -255,11 +247,11 @@ export const DailyCloseView: React.FC<{ onRequestRate?: (focus: RateFocusField) 
           <div className="font-mono tabular-nums text-xl font-bold text-orange-400 mt-1">
             {formatCurrencyValue(liveSnapshot.expectedDrawerBs, balanceCurrency, currencyRates)}
           </div>
-          <div className="text-[11px] font-mono tabular-nums text-slate-300 mt-0.5">
-            {balanceCurrency === 'BS'
-              ? formatSecondaryEquivalents(liveSnapshot.expectedDrawerBs, currencyRates, { limit: 2 })
-              : formatBs(liveSnapshot.expectedDrawerBs)}
-          </div>
+          {balanceCurrency !== 'BS' && (
+            <div className="text-[11px] font-mono tabular-nums text-slate-300 mt-0.5">
+              {formatBs(liveSnapshot.expectedDrawerBs)}
+            </div>
+          )}
         </div>
       </div>
 
@@ -288,14 +280,20 @@ export const DailyCloseView: React.FC<{ onRequestRate?: (focus: RateFocusField) 
                       </div>
                     </div>
                     <div className="text-right font-mono tabular-nums text-xs space-y-0.5">
-                      {row.purchasesUsd > 0 && (
+                      {row.purchasesBs > 0 && (
                         <div className="text-[#C2410C] font-semibold">
-                          Comp: {formatBs(row.purchasesBs)} ({formatUsd(row.purchasesUsd)})
+                          Comp: {formatBs(row.purchasesBs)}
+                          {balanceCurrency !== 'BS'
+                            ? ` (${formatCurrencyValue(row.purchasesBs, balanceCurrency, currencyRates)})`
+                            : ''}
                         </div>
                       )}
-                      {row.salesUsd > 0 && (
+                      {row.salesBs > 0 && (
                         <div className="text-emerald-700 font-semibold">
-                          Vent: {formatBs(row.salesBs)} ({formatUsd(row.salesUsd)})
+                          Vent: {formatBs(row.salesBs)}
+                          {balanceCurrency !== 'BS'
+                            ? ` (${formatCurrencyValue(row.salesBs, balanceCurrency, currencyRates)})`
+                            : ''}
                         </div>
                       )}
                     </div>
@@ -334,7 +332,10 @@ export const DailyCloseView: React.FC<{ onRequestRate?: (focus: RateFocusField) 
                             <>
                               <div>{formatKg(m.boughtKg)}</div>
                               <div className="text-[11px] text-slate-500">
-                                {formatBs(m.boughtBs)} · {formatUsd(m.boughtUsd)}
+                                {formatBs(m.boughtBs)}
+                                {balanceCurrency !== 'BS'
+                                  ? ` · ${formatCurrencyValue(m.boughtBs, balanceCurrency, currencyRates)}`
+                                  : ''}
                               </div>
                             </>
                           ) : (
@@ -346,7 +347,10 @@ export const DailyCloseView: React.FC<{ onRequestRate?: (focus: RateFocusField) 
                             <>
                               <div>{formatKg(m.soldKg)}</div>
                               <div className="text-[11px] text-slate-500">
-                                {formatBs(m.soldBs)} · {formatUsd(m.soldUsd)}
+                                {formatBs(m.soldBs)}
+                                {balanceCurrency !== 'BS'
+                                  ? ` · ${formatCurrencyValue(m.soldBs, balanceCurrency, currencyRates)}`
+                                  : ''}
                               </div>
                             </>
                           ) : (
@@ -402,27 +406,31 @@ export const DailyCloseView: React.FC<{ onRequestRate?: (focus: RateFocusField) 
             </label>
           </div>
 
-          {hasCounted && liveSnapshot.differenceUsd !== undefined && (
+          {hasCounted && liveSnapshot.differenceBs !== undefined && (
             <div
               className={`p-3 rounded-lg border text-xs font-mono tabular-nums flex items-center justify-between ${
-                liveSnapshot.differenceUsd === 0
+                liveSnapshot.differenceBs === 0
                   ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                  : liveSnapshot.differenceUsd > 0
+                  : liveSnapshot.differenceBs > 0
                   ? 'bg-blue-50 border-blue-200 text-blue-800'
                   : 'bg-red-50 border-red-200 text-red-800'
               }`}
             >
               <span className="font-sans font-semibold">
-                {liveSnapshot.differenceUsd === 0
+                {liveSnapshot.differenceBs === 0
                   ? 'Cuadre exacto'
-                  : liveSnapshot.differenceUsd > 0
+                  : liveSnapshot.differenceBs > 0
                   ? 'Sobrante en caja'
                   : 'Faltante en caja'}
               </span>
               <span className="font-bold text-right">
-                {formatBs(liveSnapshot.differenceBs || 0)}
-                <br />
-                {formatUsd(liveSnapshot.differenceUsd)}
+                {formatBs(liveSnapshot.differenceBs)}
+                {balanceCurrency !== 'BS' && (
+                  <>
+                    <br />
+                    {formatCurrencyValue(liveSnapshot.differenceBs, balanceCurrency, currencyRates)}
+                  </>
+                )}
               </span>
             </div>
           )}
@@ -499,15 +507,27 @@ export const DailyCloseView: React.FC<{ onRequestRate?: (focus: RateFocusField) 
                     <td className="py-3 px-4 text-xs text-slate-700">{c.closedBy}</td>
                     <td className="py-3 px-4 text-right font-mono tabular-nums text-xs whitespace-nowrap">
                       <div className="font-bold text-[#C2410C]">{formatBs(c.purchasesBs)}</div>
-                      <div className="text-slate-500">{formatUsd(c.purchasesUsd)}</div>
+                      {balanceCurrency !== 'BS' && (
+                        <div className="text-slate-500">
+                          {formatCurrencyValue(c.purchasesBs, balanceCurrency, currencyRates)}
+                        </div>
+                      )}
                     </td>
                     <td className="py-3 px-4 text-right font-mono tabular-nums text-xs whitespace-nowrap">
                       <div className="font-bold text-emerald-700">{formatBs(c.salesBs)}</div>
-                      <div className="text-slate-500">{formatUsd(c.salesUsd)}</div>
+                      {balanceCurrency !== 'BS' && (
+                        <div className="text-slate-500">
+                          {formatCurrencyValue(c.salesBs, balanceCurrency, currencyRates)}
+                        </div>
+                      )}
                     </td>
                     <td className="py-3 px-4 text-right font-mono tabular-nums text-xs whitespace-nowrap">
                       <div className="font-bold text-slate-900">{formatBs(c.netProfitBs)}</div>
-                      <div className="text-slate-500">{formatUsd(c.netProfitUsd)}</div>
+                      {balanceCurrency !== 'BS' && (
+                        <div className="text-slate-500">
+                          {formatCurrencyValue(c.netProfitBs, balanceCurrency, currencyRates)}
+                        </div>
+                      )}
                     </td>
                     <td className="py-3 px-4 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-1.5">

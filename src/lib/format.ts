@@ -1,5 +1,5 @@
 import type { Timestamp } from 'firebase/firestore';
-import type { MaterialCategory } from '../types/models';
+import type { Material, MaterialCategory } from '../types/models';
 
 export const MATERIAL_IMAGES: Record<string, string> = {
   copper: '/src/assets/images/mat_copper_1797952426029.jpg',
@@ -131,6 +131,27 @@ export function formatSecondaryEquivalents(
     if (options?.limit && parts.length >= options.limit) break;
   }
   return parts.join(' · ');
+}
+
+export function getMaterialBuyPriceBs(mat: Material, fallbackRate = 90): number {
+  if (typeof mat.buyPriceBs === 'number' && Number.isFinite(mat.buyPriceBs)) {
+    return round2(mat.buyPriceBs);
+  }
+  return round2((mat.buyPriceUsd || 0) * (fallbackRate > 0 ? fallbackRate : 90));
+}
+
+export function getMaterialSellPriceBs(mat: Material, fallbackRate = 90): number {
+  if (typeof mat.sellPriceBs === 'number' && Number.isFinite(mat.sellPriceBs)) {
+    return round2(mat.sellPriceBs);
+  }
+  return round2((mat.sellPriceUsd || 0) * (fallbackRate > 0 ? fallbackRate : 90));
+}
+
+export function getMaterialAvgCostBs(mat: Material, fallbackRate = 90): number {
+  if (typeof mat.avgCostBs === 'number' && Number.isFinite(mat.avgCostBs)) {
+    return round2(mat.avgCostBs);
+  }
+  return round2((mat.avgCostUsd || mat.buyPriceUsd || 0) * (fallbackRate > 0 ? fallbackRate : 90));
 }
 
 export function formatKg(kg: number): string {

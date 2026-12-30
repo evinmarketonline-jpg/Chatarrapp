@@ -5,7 +5,6 @@ import {
   formatBs,
   formatCurrencyValue,
   formatDateTime,
-  formatSecondaryEquivalents,
   formatUsd,
   round2,
   toDateObj,
@@ -169,11 +168,11 @@ export const CashExpensesView: React.FC<{ onRequestRate?: (focus: RateFocusField
           <div className="font-mono tabular-nums text-2xl sm:text-3xl font-bold mt-2 text-white">
             {formatCurrencyValue(cashSummary.availableBs, balanceCurrency, currencyRates)}
           </div>
-          <div className="font-mono tabular-nums text-xs text-orange-300 mt-1">
-            {balanceCurrency === 'BS'
-              ? formatSecondaryEquivalents(cashSummary.availableBs, currencyRates)
-              : formatBs(cashSummary.availableBs)}
-          </div>
+          {balanceCurrency !== 'BS' && (
+            <div className="font-mono tabular-nums text-xs text-orange-300 mt-1">
+              {formatBs(cashSummary.availableBs)}
+            </div>
+          )}
         </div>
 
         <div className="bg-white border border-slate-200 rounded-xl p-5">
@@ -181,11 +180,11 @@ export const CashExpensesView: React.FC<{ onRequestRate?: (focus: RateFocusField
           <div className="font-mono tabular-nums text-2xl sm:text-3xl font-bold text-red-700 mt-2">
             {formatCurrencyValue(cashSummary.todayExpensesBs, balanceCurrency, currencyRates)}
           </div>
-          <div className="font-mono tabular-nums text-xs text-slate-600 mt-1">
-            {balanceCurrency === 'BS'
-              ? formatSecondaryEquivalents(cashSummary.todayExpensesBs, currencyRates)
-              : formatBs(cashSummary.todayExpensesBs)}
-          </div>
+          {balanceCurrency !== 'BS' && (
+            <div className="font-mono tabular-nums text-xs text-slate-600 mt-1">
+              {formatBs(cashSummary.todayExpensesBs)}
+            </div>
+          )}
         </div>
 
         <div className="bg-white border border-slate-200 rounded-xl p-5">
@@ -193,11 +192,11 @@ export const CashExpensesView: React.FC<{ onRequestRate?: (focus: RateFocusField
           <div className="font-mono tabular-nums text-2xl sm:text-3xl font-bold text-emerald-700 mt-2">
             {formatCurrencyValue(cashSummary.todayInflowsBs, balanceCurrency, currencyRates)}
           </div>
-          <div className="font-mono tabular-nums text-xs text-slate-600 mt-1">
-            {balanceCurrency === 'BS'
-              ? formatSecondaryEquivalents(cashSummary.todayInflowsBs, currencyRates)
-              : formatBs(cashSummary.todayInflowsBs)}
-          </div>
+          {balanceCurrency !== 'BS' && (
+            <div className="font-mono tabular-nums text-xs text-slate-600 mt-1">
+              {formatBs(cashSummary.todayInflowsBs)}
+            </div>
+          )}
         </div>
       </div>
 
@@ -303,26 +302,26 @@ export const CashExpensesView: React.FC<{ onRequestRate?: (focus: RateFocusField
             <h3 className="font-semibold text-sm text-slate-900">Fondo inicial de caja chica</h3>
             <div className="grid grid-cols-2 gap-3">
               <label className="block">
-                <span className="text-xs text-slate-600">Inicial USD ($)</span>
+                <span className="text-xs font-semibold text-slate-700">Inicial Bs (Principal)</span>
                 <input
                   type="number"
-                  step="any"
-                  min="0"
-                  value={openUsdInput}
-                  onChange={(e) => setOpenUsdInput(e.target.value)}
-                  placeholder={String(settings?.cashOpeningUsd || 0)}
-                  className="mt-1 w-full min-h-[42px] rounded-lg border border-slate-300 px-3 font-mono text-sm"
-                />
-              </label>
-              <label className="block">
-                <span className="text-xs text-slate-600">Inicial Bs</span>
-                <input
-                  type="number"
-                  step="any"
+                  step="0.01"
                   min="0"
                   value={openBsInput}
                   onChange={(e) => setOpenBsInput(e.target.value)}
-                  placeholder={String(settings?.cashOpeningBs || 0)}
+                  placeholder={Number(settings?.cashOpeningBs || 0).toFixed(2)}
+                  className="mt-1 w-full min-h-[42px] rounded-lg border border-slate-300 px-3 font-mono text-sm font-bold text-slate-900"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs text-slate-600">Inicial USD (opcional)</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={openUsdInput}
+                  onChange={(e) => setOpenUsdInput(e.target.value)}
+                  placeholder={Number(settings?.cashOpeningUsd || 0).toFixed(2)}
                   className="mt-1 w-full min-h-[42px] rounded-lg border border-slate-300 px-3 font-mono text-sm"
                 />
               </label>
@@ -384,7 +383,13 @@ export const CashExpensesView: React.FC<{ onRequestRate?: (focus: RateFocusField
                           {isExpense ? '-' : '+'}
                           {formatBs(exp.amountBs)}
                         </div>
-                        <div className="text-[11px] text-slate-500">{formatUsd(exp.amountUsd)}</div>
+                        {(balanceCurrency !== 'BS' || exp.currencyPaid === 'USD') && (
+                          <div className="text-[11px] text-slate-500">
+                            {balanceCurrency !== 'BS'
+                              ? formatCurrencyValue(exp.amountBs, balanceCurrency, currencyRates)
+                              : `Pagado: ${formatUsd(exp.amountUsd)}`}
+                          </div>
+                        )}
                       </div>
                       <button
                         type="button"

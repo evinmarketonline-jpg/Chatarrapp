@@ -122,8 +122,11 @@ export interface Material {
   category: MaterialCategory;
   buyPriceUsd: number;
   sellPriceUsd: number;
+  buyPriceBs?: number;
+  sellPriceBs?: number;
   stockKg: number;
   avgCostUsd: number;
+  avgCostBs?: number;
   active: boolean;
   imageKey?: string;
   ownerId: string;
@@ -267,6 +270,8 @@ export interface DraftLineItem {
   netKg: number;
   unitPriceUsd: number;
   unitCostUsd: number;
+  unitPriceBs?: number;
+  unitCostBs?: number;
 }
 
 export type AppSection =

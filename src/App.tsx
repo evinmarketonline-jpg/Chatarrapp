@@ -423,7 +423,7 @@ const Shell: React.FC = () => {
           </button>
           {sidebarExpanded && (
             <div className="text-[11px] text-slate-400 text-center whitespace-nowrap truncate">
-              Versión 1.2 · Modo local
+              Versión 1.3 · Modo local
             </div>
           )}
         </div>

@@ -106,7 +106,7 @@ export const AboutSystemContent: React.FC<AboutSystemContentProps> = ({
               Sistema local de gestión para reciclaje, báscula, inventario y cierre diario.
             </p>
             <div className="mt-2 inline-flex items-center gap-2 text-xs font-semibold text-emerald-400">
-              <span>Versión 1.2</span>
+              <span>Versión 1.3</span>
               <span className="text-slate-600">·</span>
               <span>Operación local en el equipo</span>
             </div>

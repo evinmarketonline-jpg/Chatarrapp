@@ -120,7 +120,7 @@ function prepareFiles() {
   const stagePkg = {
     name: 'chatarraapp-desktop',
     productName: 'ChatarraApp',
-    version: '1.2.0',
+    version: '1.3.0',
     description: 'ChatarraApp - Gestion local de reciclaje, bascula y cierre diario',
     author: 'ChatarraApp',
     private: true,
